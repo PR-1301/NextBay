@@ -1,0 +1,188 @@
+import { ArrowUpRight, Clock, MapPin, Navigation, Package, X } from "lucide-react";
+import { useApp } from "../../context/useApp";
+import { MOCK_HOLDERS } from "../../data/mockData";
+import { fmt, formatINR } from "../../lib/format";
+import { MATCH_COLORS, WARDS } from "../../lib/geo";
+import { useCity } from "../city/cityContext";
+
+function kindLabel(u, d) {
+  if (u.kind === "self") return d.panel.selfUnit;
+  if (u.role === "dealer") return d.panel.dealerUnit;
+  if (u.kind === "holder") return d.panel.holderUnit;
+  return d.panel.factoryUnit;
+}
+
+function HolderFacts({ h, d, status }) {
+  const terms =
+    h.defaultTerms.type === "lend"
+      ? fmt(d.panel.lend, { days: h.defaultTerms.returnDays })
+      : fmt(d.panel.sell, { price: formatINR(h.defaultTerms.price) });
+  return (
+    <dl className="facts">
+      <div>
+        <dt>{d.panel.listed}</dt>
+        <dd>
+          {h.partListed} <span className="chip" style={{ "--c": MATCH_COLORS[h.matchType] }}>{h.matchType}</span>
+        </dd>
+      </div>
+      <div>
+        <dt>{d.panel.qty}</dt>
+        <dd className="num">{h.quantity}</dd>
+      </div>
+      <div>
+        <dt>{d.panel.terms}</dt>
+        <dd>{terms}</dd>
+      </div>
+      <div>
+        <dt>{d.panel.reply}</dt>
+        <dd>
+          <span className={`status-dot ${h.isOpen ? "is-on" : "is-off"}`} />
+          {h.replyBadge}
+        </dd>
+      </div>
+      <div>
+        <dt>{d.panel.updated}</dt>
+        <dd>{h.updatedLabel}</dd>
+      </div>
+      {status && (
+        <div>
+          <dt>{d.panel.waveStatus}</dt>
+          <dd>
+            <span className={`wave-pill wave-pill--${status}`}>{d.monitor.status[status] || status}</span>
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+export function LocationPanel() {
+  const { t } = useApp();
+  const d = t.dash;
+  const city = useCity();
+  const { selection, setSelection, units } = city;
+
+  // --- unit selected
+  if (selection?.type === "unit") {
+    const u = units.find((x) => x.id === selection.id);
+    if (u) {
+      const h = u.holder;
+      return (
+        <section className="float-panel location-panel" aria-live="polite">
+          <header className="location-panel__head">
+            <span className="kicker" style={{ "--c": u.color }}>
+              <span className="kicker__dot" />
+              {kindLabel(u, d)}
+            </span>
+            <button type="button" className="icon-btn" onClick={() => setSelection(null, { fly: false })} aria-label={d.panel.close}>
+              <X size={16} />
+            </button>
+          </header>
+          <h3 className="location-panel__title">{u.name}</h3>
+          {u.aliases.length > 0 && (
+            <p className="muted small">
+              {d.panel.alsoListedAs}: {u.aliases.join(", ")}
+            </p>
+          )}
+          <p className="location-panel__addr">
+            <MapPin size={14} />
+            {u.address}
+            {u.ward && (
+              <button type="button" className="link-btn" onClick={() => setSelection({ type: "ward", id: u.ward.id })}>
+                {d.ward} {u.ward.num} · {d.zone} {u.ward.zone}
+              </button>
+            )}
+          </p>
+          {h && (
+            <p className="location-panel__distance">
+              <Navigation size={14} />
+              {fmt(d.panel.distance, { km: h.distanceKm, min: h.travelMin })}
+            </p>
+          )}
+          {h && <HolderFacts h={h} d={d} status={u.waveStatus} />}
+          <div className="location-panel__actions">
+            <button type="button" className="btn-pill btn-pill--ghost" onClick={() => setSelection({ type: "unit", id: u.id })}>
+              <Navigation size={14} /> {d.panel.fly}
+            </button>
+          </div>
+        </section>
+      );
+    }
+  }
+
+  // --- ward selected
+  if (selection?.type === "ward") {
+    const w = WARDS.find((x) => x.id === selection.id);
+    if (w) {
+      const here = units.filter((u) => u.ward?.id === w.id);
+      return (
+        <section className="float-panel location-panel" aria-live="polite">
+          <header className="location-panel__head">
+            <span className="kicker" style={{ "--c": w.zoneColor }}>
+              <span className="kicker__dot" />
+              {fmt(d.panel.zoneLine, { zone: w.zone })}
+            </span>
+            <button type="button" className="icon-btn" onClick={() => setSelection(null, { fly: false })} aria-label={d.panel.close}>
+              <X size={16} />
+            </button>
+          </header>
+          <h3 className="location-panel__title">{fmt(d.panel.wardTitle, { num: w.num })}</h3>
+          <p className="eyebrow eyebrow--plain">{d.panel.inWard}</p>
+          {here.length === 0 && <p className="muted small">{d.panel.noneInWard}</p>}
+          <ul className="unit-list">
+            {here.map((u) => (
+              <li key={u.id}>
+                <button type="button" onClick={() => setSelection({ type: "unit", id: u.id })}>
+                  <span className="unit-list__dot" style={{ background: u.color }} />
+                  <span className="unit-list__name">
+                    {u.name}
+                    <small>{u.holder ? `${u.holder.partListed} · ${u.holder.quantity} pcs` : kindLabel(u, d)}</small>
+                  </span>
+                  <ArrowUpRight size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
+  }
+
+  // --- default: matched holders
+  const byId = Object.fromEntries(units.map((u) => [u.holder?.id, u]));
+  return (
+    <section className="float-panel location-panel">
+      <header className="location-panel__head">
+        <span className="kicker" style={{ "--c": "#F28C28" }}>
+          <Package size={13} />
+          {d.panel.nearby}
+        </span>
+      </header>
+      <p className="muted small">{d.panel.nearbySub}</p>
+      <ul className="unit-list">
+        {MOCK_HOLDERS.map((h, i) => {
+          const u = byId[h.id];
+          return (
+            <li key={h.id}>
+              <button type="button" onClick={() => u && setSelection({ type: "unit", id: u.id })}>
+                <span className="unit-list__rank" style={{ "--c": h.isOpen ? MATCH_COLORS[h.matchType] : MATCH_COLORS.closed }}>
+                  {i + 1}
+                </span>
+                <span className="unit-list__name">
+                  {h.unitName}
+                  <small>
+                    {h.partListed} · {h.matchType}
+                  </small>
+                </span>
+                <span className="unit-list__meta">
+                  <Clock size={12} />
+                  {h.travelMin}′
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

@@ -23,7 +23,7 @@ export function IntroSplash() {
         position: "fixed",
         inset: 0,
         zIndex: 9999,
-        background: "#060913",
+        background: "#0B1428",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -44,8 +44,8 @@ export function IntroSplash() {
             height: "84px",
             borderRadius: "9999px",
             border: "1.5px solid transparent",
-            borderTopColor: "#22d3ee",
-            borderRightColor: "rgba(249, 115, 22, 0.65)",
+            borderTopColor: "#55B9EF",
+            borderRightColor: "rgba(242, 140, 40, 0.65)",
           }}
         />
         <BrandLogo size={58} />
@@ -90,7 +90,7 @@ export function IntroSplash() {
           style={{
             width: "100%",
             height: "100%",
-            background: "linear-gradient(90deg, #f97316, #22d3ee)",
+            background: "linear-gradient(90deg, #F28C28, #55B9EF)",
           }}
         />
       </div>

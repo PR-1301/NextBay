@@ -1,3 +1,5 @@
+import { dashTranslations } from "./dashTranslations";
+
 export const translations = {
   en: {
     brandTagline: "INDUSTRIAL SPARE EXCHANGE",
@@ -278,6 +280,7 @@ export const translations = {
       totalPayable: "Total Payable",
       confirmDemoPay: "Confirm Demo Payment",
     },
+    dash: dashTranslations.en,
   },
   hi: {
     brandTagline: "औद्योगिक स्पेयर एक्सचेंज",
@@ -558,5 +561,6 @@ export const translations = {
       totalPayable: "कुल देय राशि",
       confirmDemoPay: "डेमो भुगतान पक्का करें",
     },
+    dash: dashTranslations.hi,
   },
 };

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DEMO_UNITS,
   INITIAL_INCOMING_ALERTS,
@@ -11,6 +11,26 @@ import { AppContext } from "./useApp";
 
 export function AppProvider({ children }) {
   const [lang, setLang] = useState("en");
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem("junction-theme");
+      if (saved === "light" || saved === "dark") return saved;
+    } catch {
+      /* storage unavailable */
+    }
+    return "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("junction-theme", theme);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((v) => (v === "light" ? "dark" : "light"));
   const [user, setUser] = useState(null); // null until logged in, or { role, unit }
   const [stock, setStock] = useState(INITIAL_STOCK);
   const [loans, setLoans] = useState(INITIAL_LOANS);
@@ -59,6 +79,7 @@ export function AppProvider({ children }) {
   const startLineDown = ({ rawQuery, partKey, quantity, machine }) => {
     const req = {
       id: `req-${Date.now()}`,
+      requesterId: user?.unit?.id || null,
       rawQuery,
       partKey,
       quantity,
@@ -181,6 +202,8 @@ export function AppProvider({ children }) {
       value={{
         lang,
         setLang,
+        theme,
+        toggleTheme,
         t,
         user,
         loginAsDemo,
