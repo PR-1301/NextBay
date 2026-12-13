@@ -47,7 +47,7 @@ export function LeafletMap({
     if (initPicker) {
       const pinIcon = L.divIcon({
         className: "custom-pin",
-        html: `<div style="width:20px;height:20px;border-radius:9999px;background:#f97316;border:3px solid #fff;box-shadow:0 0 16px rgba(249,115,22,0.85);"></div>`,
+        html: `<div style="width:20px;height:20px;border-radius:9999px;background:#F28C28;border:3px solid #fff;box-shadow:0 0 16px rgba(242, 140, 40,0.85);"></div>`,
         iconSize: [20, 20],
         iconAnchor: [10, 10],
       });
@@ -82,8 +82,8 @@ export function LeafletMap({
     const centerIcon = L.divIcon({
       className: "req-center-pin",
       html: `<div style="position:relative;width:22px;height:22px;display:flex;align-items:center;justify-content:center;">
-        <span style="position:absolute;width:36px;height:36px;border-radius:9999px;background:rgba(239,68,68,0.28);border:1px solid rgba(239,68,68,0.6);"></span>
-        <span style="width:14px;height:14px;border-radius:9999px;background:#ef4444;border:2.5px solid #fff;box-shadow:0 0 12px rgba(239,68,68,0.9);"></span>
+        <span style="position:absolute;width:36px;height:36px;border-radius:9999px;background:rgba(239, 90, 90,0.28);border:1px solid rgba(239, 90, 90,0.6);"></span>
+        <span style="width:14px;height:14px;border-radius:9999px;background:#EF5A5A;border:2.5px solid #fff;box-shadow:0 0 12px rgba(239, 90, 90,0.9);"></span>
       </div>`,
       iconSize: [22, 22],
       iconAnchor: [11, 11],
@@ -98,9 +98,9 @@ export function LeafletMap({
       const color = !h.isOpen
         ? "#64748b"
         : h.matchType === "Exact"
-          ? "#10b981"
+          ? "#51BD83"
           : h.matchType === "Equivalent"
-            ? "#22d3ee"
+            ? "#55B9EF"
             : "#f59e0b";
 
       const holderIcon = L.divIcon({
@@ -110,13 +110,13 @@ export function LeafletMap({
           height:${isSelected ? 32 : 26}px;
           border-radius:9999px;
           background:${color};
-          color:#060913;
+          color:#0B1428;
           font-weight:700;
           font-size:12px;
           display:flex;
           align-items:center;
           justify-content:center;
-          border:2.5px solid ${isSelected ? "#ffffff" : "#060913"};
+          border:2.5px solid ${isSelected ? "#ffffff" : "#0B1428"};
           box-shadow:0 4px 14px rgba(0,0,0,0.6);
           transition:transform 0.2s ease;
         ">${idx + 1}</div>`,

@@ -65,15 +65,15 @@ export function DealerRequestsPage() {
                 padding: "20px",
                 borderColor:
                   alert.status === "yes"
-                    ? "rgba(16, 185, 129, 0.45)"
+                    ? "rgba(81, 189, 131, 0.45)"
                     : alert.status === "pending"
-                      ? "rgba(249, 115, 22, 0.35)"
+                      ? "rgba(242, 140, 40, 0.35)"
                       : "rgba(255,255,255,0.08)",
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.78rem", color: "#fb923c", fontWeight: 700 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.78rem", color: "#F6A75A", fontWeight: 700 }}>
                     <Radio size={14} />
                     <span>Wave {alert.wave} • {alert.urgency}</span>
                   </div>
@@ -83,7 +83,7 @@ export function DealerRequestsPage() {
                 </div>
 
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-                  <MapPin size={15} color="#f97316" /> {alert.distanceKm} {t.dealer.away}
+                  <MapPin size={15} color="#F28C28" /> {alert.distanceKm} {t.dealer.away}
                 </span>
               </div>
 
@@ -146,8 +146,8 @@ export function DealerRequestsPage() {
                     marginTop: "16px",
                     padding: "16px",
                     borderRadius: "14px",
-                    background: "rgba(34, 211, 238, 0.06)",
-                    border: "1px solid rgba(34, 211, 238, 0.25)",
+                    background: "rgba(85, 185, 239, 0.06)",
+                    border: "1px solid rgba(85, 185, 239, 0.25)",
                     display: "flex",
                     flexDirection: "column",
                     gap: "12px",
@@ -168,7 +168,7 @@ export function DealerRequestsPage() {
                           fontSize: "0.82rem",
                           textTransform: "capitalize",
                           background: mode === m ? "var(--brand-accent)" : "rgba(255,255,255,0.08)",
-                          color: mode === m ? "#060913" : "#fff",
+                          color: mode === m ? "#0B1428" : "#fff",
                         }}
                       >
                         {m}
@@ -189,7 +189,7 @@ export function DealerRequestsPage() {
                           width: "160px",
                           padding: "10px 12px",
                           borderRadius: "10px",
-                          background: "#060913",
+                          background: "#0B1428",
                           border: "1px solid rgba(255,255,255,0.16)",
                           color: "#fff",
                         }}
@@ -208,7 +208,7 @@ export function DealerRequestsPage() {
                           width: "160px",
                           padding: "10px 12px",
                           borderRadius: "10px",
-                          background: "#060913",
+                          background: "#0B1428",
                           border: "1px solid rgba(255,255,255,0.16)",
                           color: "#fff",
                         }}

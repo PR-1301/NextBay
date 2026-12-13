@@ -115,7 +115,7 @@ export function LineDownPage() {
             height: "210px",
             borderRadius: "9999px",
             border: "2px solid rgba(255,255,255,0.28)",
-            background: "radial-gradient(circle at 35% 30%, #f87171 0%, #ef4444 48%, #b91c1c 100%)",
+            background: "radial-gradient(circle at 35% 30%, #F48A8A 0%, #EF5A5A 48%, #b91c1c 100%)",
             color: "#ffffff",
             cursor: "pointer",
             display: "flex",
@@ -146,15 +146,15 @@ export function LineDownPage() {
                 width: "10px",
                 height: "10px",
                 borderRadius: "9999px",
-                background: "#ef4444",
-                boxShadow: "0 0 12px #ef4444",
+                background: "#EF5A5A",
+                boxShadow: "0 0 12px #EF5A5A",
               }}
             />
             <h2 className="font-display" style={{ fontSize: "1.35rem", color: "#fff" }}>
               {t.lineDown.describeTitle}
             </h2>
           </div>
-          <span className="font-mono" style={{ fontSize: "0.8rem", color: "#f87171" }}>
+          <span className="font-mono" style={{ fontSize: "0.8rem", color: "#F48A8A" }}>
             {t.lineDown.timerRunning}
           </span>
         </div>
@@ -192,7 +192,7 @@ export function LineDownPage() {
                   fontSize: "0.84rem",
                   fontWeight: 600,
                   background: active ? "var(--brand-primary)" : "transparent",
-                  color: active ? "#060913" : "var(--text-secondary)",
+                  color: active ? "#0B1428" : "var(--text-secondary)",
                 }}
               >
                 <Icon size={15} />
@@ -225,15 +225,15 @@ export function LineDownPage() {
           ) : (
             <label
               style={{
-                border: "1.5px dashed rgba(34, 211, 238, 0.35)",
+                border: "1.5px dashed rgba(85, 185, 239, 0.35)",
                 borderRadius: "14px",
                 padding: "24px",
                 textAlign: "center",
                 cursor: "pointer",
-                background: "rgba(34, 211, 238, 0.04)",
+                background: "rgba(85, 185, 239, 0.04)",
               }}
             >
-              <Camera size={24} color="#22d3ee" style={{ marginBottom: "6px" }} />
+              <Camera size={24} color="#55B9EF" style={{ marginBottom: "6px" }} />
               <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "#fff" }}>
                 {t.lineDown.photoTitle}
               </div>
@@ -272,8 +272,8 @@ export function LineDownPage() {
             style={{
               padding: "14px",
               borderRadius: "14px",
-              background: "rgba(34, 211, 238, 0.08)",
-              border: "1px solid rgba(34, 211, 238, 0.25)",
+              background: "rgba(85, 185, 239, 0.08)",
+              border: "1px solid rgba(85, 185, 239, 0.25)",
             }}
           >
             <div
@@ -375,10 +375,10 @@ export function LineDownPage() {
               position: "absolute",
               inset: 0,
               borderRadius: "9999px",
-              border: "2px solid #22d3ee",
+              border: "2px solid #55B9EF",
             }}
           />
-          <Radio size={26} color="#22d3ee" />
+          <Radio size={26} color="#55B9EF" />
         </div>
         <div>
           <h2 className="font-display" style={{ fontSize: "1.3rem", color: "#fff" }}>
@@ -404,7 +404,7 @@ export function LineDownPage() {
               width: "55%",
               height: "100%",
               borderRadius: "9999px",
-              background: "linear-gradient(90deg, #f97316, #22d3ee)",
+              background: "linear-gradient(90deg, #F28C28, #55B9EF)",
             }}
           />
         </div>
@@ -438,8 +438,8 @@ export function LineDownPage() {
           style={{
             borderRadius: "18px",
             padding: "18px 20px",
-            background: "rgba(16, 185, 129, 0.12)",
-            border: "1px solid rgba(16, 185, 129, 0.45)",
+            background: "rgba(81, 189, 131, 0.12)",
+            border: "1px solid rgba(81, 189, 131, 0.45)",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
@@ -505,7 +505,7 @@ export function LineDownPage() {
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "#fb923c" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "#F6A75A" }}>
                     <Radio size={16} /> {t.lineDown.waveActive} {waveState.waveNumber}
                   </span>
                   {!waveState.winningHolder && (
@@ -520,7 +520,7 @@ export function LineDownPage() {
                     type="button"
                     onClick={() => simulateHolderYes("h-1")}
                     className="btn-secondary"
-                    style={{ width: "100%", borderColor: "rgba(34,211,238,0.4)", color: "var(--brand-accent)" }}
+                    style={{ width: "100%", borderColor: "rgba(85, 185, 239,0.4)", color: "var(--brand-accent)" }}
                   >
                     <span>{t.lineDown.simYes}</span>
                   </button>
@@ -536,7 +536,7 @@ export function LineDownPage() {
             const isSelected = selectedHolderId === h.id;
             const alertStatus = waveState.statuses[h.id];
             const matchColor =
-              h.matchType === "Exact" ? "#10b981" : h.matchType === "Equivalent" ? "#22d3ee" : "#f59e0b";
+              h.matchType === "Exact" ? "#51BD83" : h.matchType === "Equivalent" ? "#55B9EF" : "#f59e0b";
 
             return (
               <div
@@ -548,7 +548,7 @@ export function LineDownPage() {
                   padding: "16px",
                   cursor: "pointer",
                   opacity: h.isOpen ? 1 : 0.48,
-                  borderColor: isSelected ? "rgba(34, 211, 238, 0.5)" : "rgba(255,255,255,0.08)",
+                  borderColor: isSelected ? "rgba(85, 185, 239, 0.5)" : "rgba(255,255,255,0.08)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
@@ -559,7 +559,7 @@ export function LineDownPage() {
                         height: "26px",
                         borderRadius: "9999px",
                         background: matchColor,
-                        color: "#060913",
+                        color: "#0B1428",
                         fontWeight: 700,
                         fontSize: "0.8rem",
                         display: "inline-flex",
@@ -592,7 +592,7 @@ export function LineDownPage() {
                   }}
                 >
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#fff" }}>
-                    <MapPin size={13} color="#f97316" /> {h.travelMin} min ({h.distanceKm} km)
+                    <MapPin size={13} color="#F28C28" /> {h.travelMin} min ({h.distanceKm} km)
                   </span>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
                     <Clock size={13} /> {h.updatedLabel}
@@ -606,7 +606,7 @@ export function LineDownPage() {
                       style={{
                         fontSize: "0.75rem",
                         fontWeight: 700,
-                        color: alertStatus === "Yes" ? "#10b981" : "var(--brand-accent)",
+                        color: alertStatus === "Yes" ? "#51BD83" : "var(--brand-accent)",
                       }}
                     >
                       {t.lineDown.alertStatus}: {alertStatus}

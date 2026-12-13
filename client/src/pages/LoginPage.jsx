@@ -36,13 +36,13 @@ export function LoginPage() {
     setTimeout(() => {
       setLoading(false);
       loginAsDemo("factory");
-      navigate("/app/line-down");
+      navigate("/app");
     }, 650);
   };
 
   const handleQuickPreset = (presetRole) => {
     loginAsDemo(presetRole);
-    navigate(presetRole === "factory" ? "/app/line-down" : "/app/requests");
+    navigate("/app");
   };
 
   return (
@@ -69,7 +69,7 @@ export function LoginPage() {
             width: "500px",
             height: "500px",
             borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(249,115,22,0.18) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(242, 140, 40,0.18) 0%, transparent 70%)",
             filter: "blur(95px)",
           }}
         />
@@ -82,7 +82,7 @@ export function LoginPage() {
             width: "520px",
             height: "520px",
             borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(34,211,238,0.14) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(85, 185, 239,0.14) 0%, transparent 70%)",
             filter: "blur(100px)",
           }}
         />
@@ -220,7 +220,7 @@ export function LoginPage() {
                     padding: "14px",
                     borderRadius: "12px",
                     background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(34, 211, 238, 0.35)",
+                    border: "1px solid rgba(85, 185, 239, 0.35)",
                     color: "#fff",
                     fontSize: "1.45rem",
                     letterSpacing: "0.42em",
@@ -277,7 +277,7 @@ export function LoginPage() {
                 className="btn-secondary"
                 style={{ padding: "10px 12px", fontSize: "0.82rem", justifyContent: "flex-start" }}
               >
-                <Building2 size={15} color="#f97316" />
+                <Building2 size={15} color="#F28C28" />
                 <span>{t.auth.factoryDemo}</span>
               </button>
               <button
@@ -286,7 +286,7 @@ export function LoginPage() {
                 className="btn-secondary"
                 style={{ padding: "10px 12px", fontSize: "0.82rem", justifyContent: "flex-start" }}
               >
-                <Store size={15} color="#22d3ee" />
+                <Store size={15} color="#55B9EF" />
                 <span>{t.auth.dealerDemo}</span>
               </button>
             </div>

@@ -22,7 +22,7 @@ export function HandoverPage() {
   if (!activeHandover) {
     return (
       <div className="glass-panel" style={{ borderRadius: "22px", padding: "32px", textAlign: "center", maxWidth: "540px" }}>
-        <ShieldCheck size={34} color="#22d3ee" style={{ marginBottom: "10px" }} />
+        <ShieldCheck size={34} color="#55B9EF" style={{ marginBottom: "10px" }} />
         <h2 className="font-display" style={{ fontSize: "1.35rem", color: "#fff" }}>
           {t.handover.noActiveTitle}
         </h2>
@@ -80,10 +80,10 @@ export function HandoverPage() {
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px", fontSize: "0.86rem", color: "var(--text-secondary)" }}>
               <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <MapPin size={14} color="#f97316" /> {activeHandover.holder.address}
+                <MapPin size={14} color="#F28C28" /> {activeHandover.holder.address}
               </span>
               <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <Phone size={14} color="#22d3ee" /> {activeHandover.holder.phone}
+                <Phone size={14} color="#55B9EF" /> {activeHandover.holder.phone}
               </span>
             </div>
           </div>
@@ -92,8 +92,8 @@ export function HandoverPage() {
             style={{
               padding: "14px 20px",
               borderRadius: "16px",
-              background: "rgba(34, 211, 238, 0.1)",
-              border: "1px solid rgba(34, 211, 238, 0.35)",
+              background: "rgba(85, 185, 239, 0.1)",
+              border: "1px solid rgba(85, 185, 239, 0.35)",
               textAlign: "center",
             }}
           >
@@ -153,7 +153,7 @@ export function HandoverPage() {
               <span>{t.handover.confirmHandover}</span>
             </button>
           </div>
-          {errorMsg && <div style={{ marginTop: "10px", fontSize: "0.84rem", color: "#f87171" }}>{errorMsg}</div>}
+          {errorMsg && <div style={{ marginTop: "10px", fontSize: "0.84rem", color: "#F48A8A" }}>{errorMsg}</div>}
         </form>
       )}
 
@@ -164,7 +164,7 @@ export function HandoverPage() {
           style={{
             borderRadius: "22px",
             padding: "24px",
-            borderColor: "rgba(16, 185, 129, 0.35)",
+            borderColor: "rgba(81, 189, 131, 0.35)",
             textAlign: "center",
           }}
         >
@@ -182,8 +182,8 @@ export function HandoverPage() {
                 padding: "14px 28px",
                 borderRadius: "14px",
                 border: "1px solid rgba(255,255,255,0.2)",
-                background: "linear-gradient(135deg, #34d399 0%, #10b981 100%)",
-                color: "#060913",
+                background: "linear-gradient(135deg, #34d399 0%, #51BD83 100%)",
+                color: "#0B1428",
                 fontWeight: 700,
                 fontSize: "1rem",
                 cursor: "pointer",
@@ -209,8 +209,8 @@ export function HandoverPage() {
           style={{
             borderRadius: "22px",
             padding: "24px",
-            background: "rgba(16, 185, 129, 0.1)",
-            border: "1px solid rgba(16, 185, 129, 0.38)",
+            background: "rgba(81, 189, 131, 0.1)",
+            border: "1px solid rgba(81, 189, 131, 0.38)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#34d399", fontWeight: 700 }}>

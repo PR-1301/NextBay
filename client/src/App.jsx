@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { IntroSplash } from "./components/IntroSplash";
@@ -13,6 +14,19 @@ import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { StockPage } from "./pages/StockPage";
 
+const OverviewPage = lazy(() => import("./pages/OverviewPage").then((m) => ({ default: m.OverviewPage })));
+const MonitorPage = lazy(() => import("./pages/MonitorPage").then((m) => ({ default: m.MonitorPage })));
+
+function PageSkeleton() {
+  return (
+    <div className="page-skeleton" role="status" aria-label="Loading">
+      <span className="skeleton skeleton--title" />
+      <span className="skeleton skeleton--line" />
+      <span className="skeleton skeleton--line skeleton--short" />
+    </div>
+  );
+}
+
 function ProtectedApp() {
   const { user } = useApp();
   if (!user) {
@@ -24,7 +38,7 @@ function ProtectedApp() {
 function DefaultAppRedirect() {
   const { user } = useApp();
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === "factory" ? "/app/line-down" : "/app/requests"} replace />;
+  return <Navigate to="/app/overview" replace />;
 }
 
 export default function App() {
@@ -59,6 +73,22 @@ export default function App() {
           />
           <Route path="/app" element={<ProtectedApp />}>
             <Route index element={<DefaultAppRedirect />} />
+            <Route
+              path="overview"
+              element={
+                <Suspense fallback={<PageSkeleton />}>
+                  <OverviewPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="monitor"
+              element={
+                <Suspense fallback={<PageSkeleton />}>
+                  <MonitorPage />
+                </Suspense>
+              }
+            />
             <Route path="line-down" element={<LineDownPage />} />
             <Route path="requests" element={<DealerRequestsPage />} />
             <Route path="stock" element={<StockPage />} />

@@ -42,7 +42,7 @@ export function SignupPage() {
       trustScore: 80,
       machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
     });
-    navigate(role === "factory" ? "/app/line-down" : "/app/requests");
+    navigate("/app");
   };
 
   return (
@@ -69,7 +69,7 @@ export function SignupPage() {
             width: "500px",
             height: "500px",
             borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(34,211,238,0.16) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(85, 185, 239,0.16) 0%, transparent 70%)",
             filter: "blur(95px)",
           }}
         />
@@ -82,7 +82,7 @@ export function SignupPage() {
             width: "520px",
             height: "520px",
             borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(249,115,22,0.15) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(242, 140, 40,0.15) 0%, transparent 70%)",
             filter: "blur(100px)",
           }}
         />
@@ -223,7 +223,7 @@ export function SignupPage() {
                     padding: "14px",
                     borderRadius: "12px",
                     background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(34, 211, 238, 0.35)",
+                    border: "1px solid rgba(85, 185, 239, 0.35)",
                     color: "#fff",
                     fontSize: "1.45rem",
                     letterSpacing: "0.42em",
@@ -264,8 +264,8 @@ export function SignupPage() {
             <form key="signup-setup" onSubmit={handleCompleteSignup} className="step-slide" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                 {[
-                  { id: "factory", title: t.auth.roleFactory, desc: t.auth.roleFactoryDesc, icon: Building2, color: "#f97316" },
-                  { id: "dealer", title: t.auth.roleDealer, desc: t.auth.roleDealerDesc, icon: Store, color: "#22d3ee" },
+                  { id: "factory", title: t.auth.roleFactory, desc: t.auth.roleFactoryDesc, icon: Building2, color: "#F28C28" },
+                  { id: "dealer", title: t.auth.roleDealer, desc: t.auth.roleDealerDesc, icon: Store, color: "#55B9EF" },
                 ].map((opt) => {
                   const Icon = opt.icon;
                   const active = role === opt.id;
@@ -342,7 +342,7 @@ export function SignupPage() {
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                   <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: "6px" }}>
-                    <MapPin size={14} color="#f97316" /> {t.auth.locationPin}
+                    <MapPin size={14} color="#F28C28" /> {t.auth.locationPin}
                   </span>
                   <span className="font-mono" style={{ fontSize: "0.74rem", color: "var(--brand-accent)" }}>
                     {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
