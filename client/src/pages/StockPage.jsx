@@ -147,7 +147,7 @@ export function StockPage() {
 
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <button type="button" onClick={toggleShareAll} className="btn-secondary">
-            <Share2 size={16} color={allShared ? "#10b981" : "currentColor"} />
+            <Share2 size={16} color={allShared ? "#51BD83" : "currentColor"} />
             <span>{allShared ? t.stock.unshareAll : t.stock.shareAll}</span>
           </button>
           <button
@@ -252,9 +252,9 @@ export function StockPage() {
                     padding: "5px 10px",
                     borderRadius: "9999px",
                     border: item.shared
-                      ? "1px solid rgba(16, 185, 129, 0.4)"
+                      ? "1px solid rgba(81, 189, 131, 0.4)"
                       : "1px solid rgba(255,255,255,0.14)",
-                    background: item.shared ? "rgba(16, 185, 129, 0.14)" : "rgba(255,255,255,0.04)",
+                    background: item.shared ? "rgba(81, 189, 131, 0.14)" : "rgba(255,255,255,0.04)",
                     color: item.shared ? "#34d399" : "var(--text-muted)",
                     fontSize: "0.74rem",
                     fontWeight: 700,
@@ -267,7 +267,7 @@ export function StockPage() {
                       width: "7px",
                       height: "7px",
                       borderRadius: "9999px",
-                      background: item.shared ? "#10b981" : "#64748b",
+                      background: item.shared ? "#51BD83" : "#64748b",
                     }}
                   />
                   {item.shared ? t.stock.sharedOn : t.stock.sharedOff}
@@ -352,7 +352,7 @@ export function StockPage() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <ScanLine size={20} color="#22d3ee" />
+                <ScanLine size={20} color="#55B9EF" />
                 <h2 className="font-display" style={{ fontSize: "1.25rem", color: "#fff" }}>
                   {t.stock.scanModalTitle}
                 </h2>
@@ -371,14 +371,14 @@ export function StockPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div
                   style={{
-                    border: "1.5px dashed rgba(34, 211, 238, 0.35)",
+                    border: "1.5px dashed rgba(85, 185, 239, 0.35)",
                     borderRadius: "18px",
                     padding: "36px 20px",
                     textAlign: "center",
-                    background: "rgba(34, 211, 238, 0.04)",
+                    background: "rgba(85, 185, 239, 0.04)",
                   }}
                 >
-                  <Upload size={28} color="#22d3ee" style={{ marginBottom: "10px" }} />
+                  <Upload size={28} color="#55B9EF" style={{ marginBottom: "10px" }} />
                   <div style={{ fontWeight: 600, color: "#fff", marginBottom: "6px" }}>
                     {t.stock.scanUploadTitle}
                   </div>
@@ -405,7 +405,7 @@ export function StockPage() {
                   position: "relative",
                   borderRadius: "18px",
                   overflow: "hidden",
-                  border: "1px solid rgba(34, 211, 238, 0.3)",
+                  border: "1px solid rgba(85, 185, 239, 0.3)",
                   background: "#0a1020",
                   padding: "32px 20px",
                   textAlign: "center",
@@ -419,11 +419,11 @@ export function StockPage() {
                     right: 0,
                     top: 0,
                     height: "3px",
-                    background: "linear-gradient(90deg, transparent, #22d3ee, transparent)",
-                    boxShadow: "0 0 18px #22d3ee",
+                    background: "linear-gradient(90deg, transparent, #55B9EF, transparent)",
+                    boxShadow: "0 0 18px #55B9EF",
                   }}
                 />
-                <ScanLine size={32} color="#22d3ee" style={{ marginBottom: "10px" }} />
+                <ScanLine size={32} color="#55B9EF" style={{ marginBottom: "10px" }} />
                 <div className="font-display" style={{ fontSize: "1.1rem", color: "#fff" }}>
                   {t.stock.scanningTitle}
                 </div>
@@ -473,7 +473,7 @@ export function StockPage() {
                               marginTop: "4px",
                               padding: "6px 8px",
                               borderRadius: "8px",
-                              background: "#060913",
+                              background: "#0B1428",
                               border: "1px solid var(--brand-accent)",
                               color: "#fff",
                             }}
@@ -493,7 +493,7 @@ export function StockPage() {
                         style={{
                           fontSize: "0.74rem",
                           fontWeight: 700,
-                          color: row.doubtful ? "#fbbf24" : "#10b981",
+                          color: row.doubtful ? "#fbbf24" : "#51BD83",
                           display: "inline-flex",
                           alignItems: "center",
                           gap: "4px",

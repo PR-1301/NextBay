@@ -2,25 +2,25 @@
 
 :root {
   /* Atmospheric Dark Base */
-  --bg-dark: #060913;
-  --bg-surface: rgba(13, 18, 34, 0.72);
-  --bg-elevated: rgba(19, 27, 48, 0.86);
-  --bg-card-hover: rgba(24, 34, 60, 0.92);
+  --bg-dark: #0B1428;
+  --bg-surface: rgba(20, 34, 64, 0.74);
+  --bg-elevated: rgba(26, 42, 78, 0.88);
+  --bg-card-hover: rgba(30, 48, 88, 0.94);
 
   /* Brand Palette: Industrial Precision Amber + Telemetry Cyan */
-  --brand-primary: #f97316;
-  --brand-primary-rgb: 249, 115, 22;
-  --brand-primary-glow: rgba(249, 115, 22, 0.35);
+  --brand-primary: #F28C28;
+  --brand-primary-rgb: 242, 140, 40;
+  --brand-primary-glow: rgba(242, 140, 40, 0.35);
 
-  --brand-accent: #22d3ee;
-  --brand-accent-rgb: 34, 211, 238;
-  --brand-accent-glow: rgba(34, 211, 238, 0.35);
+  --brand-accent: #55B9EF;
+  --brand-accent-rgb: 85, 185, 239;
+  --brand-accent-glow: rgba(85, 185, 239, 0.35);
 
   /* Semantic States */
-  --status-danger: #ef4444;
-  --status-danger-rgb: 239, 68, 68;
-  --status-success: #10b981;
-  --status-success-rgb: 16, 185, 129;
+  --status-danger: #EF5A5A;
+  --status-danger-rgb: 239, 90, 90;
+  --status-success: #51BD83;
+  --status-success-rgb: 81, 189, 131;
   --status-warning: #f59e0b;
   --status-warning-rgb: 245, 158, 11;
 
@@ -33,7 +33,7 @@
   --border-subtle: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
 
-  --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
@@ -203,8 +203,8 @@ h4,
   padding: 12px 22px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: linear-gradient(135deg, #fb923c 0%, #f97316 55%, #ea580c 100%);
-  color: #060913;
+  background: linear-gradient(135deg, #F6A75A 0%, #F28C28 55%, #D9701A 100%);
+  color: #0B1428;
   font-weight: 700;
   font-size: 0.92rem;
   cursor: pointer;
@@ -276,14 +276,14 @@ h4,
   0%,
   100% {
     box-shadow:
-      0 0 0 0 rgba(239, 68, 68, 0.48),
-      0 18px 44px -10px rgba(239, 68, 68, 0.65),
+      0 0 0 0 rgba(239, 90, 90, 0.48),
+      0 18px 44px -10px rgba(239, 90, 90, 0.65),
       inset 0 1px 2px rgba(255, 255, 255, 0.45);
   }
   50% {
     box-shadow:
-      0 0 0 14px rgba(239, 68, 68, 0),
-      0 22px 54px -8px rgba(239, 68, 68, 0.8),
+      0 0 0 14px rgba(239, 90, 90, 0),
+      0 22px 54px -8px rgba(239, 90, 90, 0.8),
       inset 0 1px 2px rgba(255, 255, 255, 0.45);
   }
 }
@@ -468,7 +468,7 @@ h4,
   inset: 0;
   background: radial-gradient(
     360px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgba(34, 211, 238, 0.12),
+    rgba(85, 185, 239, 0.12),
     transparent 65%
   );
   opacity: 0;

@@ -152,13 +152,13 @@ export function LandingPage() {
   };
 
   const workflowMeta = [
-    { icon: Camera, color: "#22d3ee" },
-    { icon: AlertTriangle, color: "#ef4444" },
-    { icon: Radio, color: "#f97316" },
-    { icon: ShieldCheck, color: "#10b981" },
+    { icon: Camera, color: "#55B9EF" },
+    { icon: AlertTriangle, color: "#EF5A5A" },
+    { icon: Radio, color: "#F28C28" },
+    { icon: ShieldCheck, color: "#51BD83" },
   ];
 
-  const tierColors = ["#10b981", "#22d3ee", "#f59e0b"];
+  const tierColors = ["#51BD83", "#55B9EF", "#f59e0b"];
 
   const marqueeItems = [
     { icon: Wrench, label: "6205-2RS BEARINGS" },
@@ -181,10 +181,10 @@ export function LandingPage() {
           right: 0,
           height: "2.5px",
           zIndex: 60,
-          background: "linear-gradient(90deg, #f97316 0%, #22d3ee 60%, #10b981 100%)",
+          background: "linear-gradient(90deg, #F28C28 0%, #55B9EF 60%, #51BD83 100%)",
           transformOrigin: "left center",
           transform: `scaleX(${scrollProgress})`,
-          boxShadow: "0 0 12px rgba(34, 211, 238, 0.55)",
+          boxShadow: "0 0 12px rgba(85, 185, 239, 0.55)",
           pointerEvents: "none",
         }}
       />
@@ -211,7 +211,7 @@ export function LandingPage() {
             width: "560px",
             height: "560px",
             borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(249,115,22,0.18) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(242, 140, 40,0.18) 0%, transparent 70%)",
             filter: "blur(100px)",
           }}
         />
@@ -224,7 +224,7 @@ export function LandingPage() {
             width: "600px",
             height: "600px",
             borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(34,211,238,0.15) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(85, 185, 239,0.15) 0%, transparent 70%)",
             filter: "blur(110px)",
             animationDelay: "4s",
           }}
@@ -372,8 +372,8 @@ export function LandingPage() {
                   justifyContent: "space-between",
                   padding: "12px 14px",
                   borderRadius: "12px",
-                  background: active ? "rgba(34, 211, 238, 0.12)" : "transparent",
-                  border: active ? "1px solid rgba(34, 211, 238, 0.35)" : "1px solid transparent",
+                  background: active ? "rgba(85, 185, 239, 0.12)" : "transparent",
+                  border: active ? "1px solid rgba(85, 185, 239, 0.35)" : "1px solid transparent",
                   color: active ? "#fff" : "var(--text-secondary)",
                   fontWeight: 600,
                   fontSize: "0.95rem",
@@ -434,9 +434,9 @@ export function LandingPage() {
                 gap: "8px",
                 padding: "6px 14px",
                 borderRadius: "9999px",
-                background: "rgba(249, 115, 22, 0.12)",
-                border: "1px solid rgba(249, 115, 22, 0.3)",
-                color: "#fb923c",
+                background: "rgba(242, 140, 40, 0.12)",
+                border: "1px solid rgba(242, 140, 40, 0.3)",
+                color: "#F6A75A",
                 fontSize: "0.75rem",
                 fontWeight: 700,
                 letterSpacing: "0.08em",
@@ -532,7 +532,7 @@ export function LandingPage() {
                 borderRadius: "24px",
                 padding: "24px",
                 position: "relative",
-                borderColor: "rgba(34, 211, 238, 0.22)",
+                borderColor: "rgba(85, 185, 239, 0.22)",
               }}
             >
               {/* Top Simulator Status Bar */}
@@ -554,7 +554,7 @@ export function LandingPage() {
                         position: "absolute",
                         inset: 0,
                         borderRadius: "9999px",
-                        border: `2px solid ${simStep === 2 ? "#10b981" : "#ef4444"}`,
+                        border: `2px solid ${simStep === 2 ? "#51BD83" : "#EF5A5A"}`,
                       }}
                     />
                     <span
@@ -562,7 +562,7 @@ export function LandingPage() {
                         width: "8px",
                         height: "8px",
                         borderRadius: "9999px",
-                        background: simStep === 2 ? "#10b981" : "#ef4444",
+                        background: simStep === 2 ? "#51BD83" : "#EF5A5A",
                       }}
                     />
                   </span>
@@ -592,8 +592,8 @@ export function LandingPage() {
                       style={{
                         padding: "7px 8px",
                         borderRadius: "10px",
-                        border: active ? "1px solid rgba(34,211,238,0.45)" : "1px solid rgba(255,255,255,0.07)",
-                        background: active ? "rgba(34,211,238,0.12)" : "rgba(255,255,255,0.02)",
+                        border: active ? "1px solid rgba(85, 185, 239,0.45)" : "1px solid rgba(255,255,255,0.07)",
+                        background: active ? "rgba(85, 185, 239,0.12)" : "rgba(255,255,255,0.02)",
                         color: active ? "#fff" : "var(--text-muted)",
                         fontSize: "0.75rem",
                         fontWeight: 700,
@@ -613,8 +613,8 @@ export function LandingPage() {
                   style={{
                     padding: "14px",
                     borderRadius: "14px",
-                    background: simStep === 0 ? "rgba(249,115,22,0.12)" : "rgba(255,255,255,0.03)",
-                    border: simStep === 0 ? "1px solid rgba(249,115,22,0.38)" : "1px solid rgba(255,255,255,0.07)",
+                    background: simStep === 0 ? "rgba(242, 140, 40,0.12)" : "rgba(255,255,255,0.03)",
+                    border: simStep === 0 ? "1px solid rgba(242, 140, 40,0.38)" : "1px solid rgba(255,255,255,0.07)",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
@@ -629,7 +629,7 @@ export function LandingPage() {
                       6205-2RS • 25×52×15 mm
                     </div>
                   </div>
-                  <Wrench size={18} color="#f97316" />
+                  <Wrench size={18} color="#F28C28" />
                 </div>
 
                 {/* Stage 2: Animated Radar Connection */}
@@ -637,8 +637,8 @@ export function LandingPage() {
                   style={{
                     padding: "14px",
                     borderRadius: "14px",
-                    background: simStep === 1 ? "rgba(34, 211, 238, 0.14)" : "rgba(34, 211, 238, 0.05)",
-                    border: simStep === 1 ? "1px solid rgba(34, 211, 238, 0.45)" : "1px solid rgba(34, 211, 238, 0.18)",
+                    background: simStep === 1 ? "rgba(85, 185, 239, 0.14)" : "rgba(85, 185, 239, 0.05)",
+                    border: simStep === 1 ? "1px solid rgba(85, 185, 239, 0.45)" : "1px solid rgba(85, 185, 239, 0.18)",
                     transition: "all 0.35s ease",
                   }}
                 >
@@ -649,9 +649,9 @@ export function LandingPage() {
                     </span>
                   </div>
                   <svg width="100%" height="18" viewBox="0 0 260 18" style={{ display: "block", marginBottom: "6px" }}>
-                    <circle cx="8" cy="9" r="5" fill="#ef4444" />
-                    <line x1="18" y1="9" x2="242" y2="9" stroke="#22d3ee" strokeWidth="2" className="svg-dash-flow" />
-                    <circle cx="252" cy="9" r="5" fill="#10b981" />
+                    <circle cx="8" cy="9" r="5" fill="#EF5A5A" />
+                    <line x1="18" y1="9" x2="242" y2="9" stroke="#55B9EF" strokeWidth="2" className="svg-dash-flow" />
+                    <circle cx="252" cy="9" r="5" fill="#51BD83" />
                   </svg>
                   <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
                     {t.hero.previewHolderTerms}
@@ -663,8 +663,8 @@ export function LandingPage() {
                   style={{
                     padding: "14px",
                     borderRadius: "14px",
-                    background: simStep === 2 ? "rgba(16, 185, 129, 0.18)" : "rgba(16, 185, 129, 0.07)",
-                    border: simStep === 2 ? "1px solid rgba(16, 185, 129, 0.5)" : "1px solid rgba(16, 185, 129, 0.22)",
+                    background: simStep === 2 ? "rgba(81, 189, 131, 0.18)" : "rgba(81, 189, 131, 0.07)",
+                    border: simStep === 2 ? "1px solid rgba(81, 189, 131, 0.5)" : "1px solid rgba(81, 189, 131, 0.22)",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
@@ -672,10 +672,10 @@ export function LandingPage() {
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <ShieldCheck size={18} color="#10b981" />
+                    <ShieldCheck size={18} color="#51BD83" />
                     <span style={{ fontSize: "0.86rem", fontWeight: 600 }}>{t.hero.previewCodeVerified}</span>
                   </div>
-                  <span className="font-mono" style={{ fontSize: "1.1rem", fontWeight: 700, color: "#10b981", letterSpacing: "0.16em" }}>
+                  <span className="font-mono" style={{ fontSize: "1.1rem", fontWeight: 700, color: "#51BD83", letterSpacing: "0.16em" }}>
                     4829
                   </span>
                 </div>
@@ -717,7 +717,7 @@ export function LandingPage() {
                   whiteSpace: "nowrap",
                 }}
               >
-                <Icon size={15} color="#f97316" />
+                <Icon size={15} color="#F28C28" />
                 <span>{item.label}</span>
               </div>
             );
@@ -862,7 +862,7 @@ export function LandingPage() {
                       fontWeight: 600,
                       fontSize: "0.85rem",
                       background: exchangeMode === tab.id ? "var(--brand-primary)" : "transparent",
-                      color: exchangeMode === tab.id ? "#060913" : "var(--text-secondary)",
+                      color: exchangeMode === tab.id ? "#0B1428" : "var(--text-secondary)",
                       transition: "all 0.2s ease",
                     }}
                   >
@@ -877,7 +877,7 @@ export function LandingPage() {
                   : t.matchingSection.sellBullets
                 ).map((item) => (
                   <div key={item} style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.9rem" }}>
-                    <Check size={16} color="#10b981" />
+                    <Check size={16} color="#51BD83" />
                     <span style={{ color: "var(--text-secondary)" }}>{item}</span>
                   </div>
                 ))}
@@ -957,9 +957,9 @@ export function LandingPage() {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "18px" }}>
           {[
-            { icon: TrendingUp, val: `${solvedCount}`, label: t.impactSection.stat1, color: "#10b981" },
-            { icon: Clock, val: `${downtimeCount} ${lang === "hi" ? "मिनट" : "min"}`, label: t.impactSection.stat2, color: "#22d3ee" },
-            { icon: Handshake, val: `${fillRateCount}%`, label: t.impactSection.stat3, color: "#f97316" },
+            { icon: TrendingUp, val: `${solvedCount}`, label: t.impactSection.stat1, color: "#51BD83" },
+            { icon: Clock, val: `${downtimeCount} ${lang === "hi" ? "मिनट" : "min"}`, label: t.impactSection.stat2, color: "#55B9EF" },
+            { icon: Handshake, val: `${fillRateCount}%`, label: t.impactSection.stat3, color: "#F28C28" },
           ].map((stat, i) => {
             const Icon = stat.icon;
             return (
@@ -1067,7 +1067,7 @@ export function LandingPage() {
       <footer
         style={{
           background: "linear-gradient(180deg, var(--bg-dark) 0%, #03040a 100%)",
-          borderTop: "1px solid rgba(249, 115, 22, 0.14)",
+          borderTop: "1px solid rgba(242, 140, 40, 0.14)",
           padding: "64px 0 32px",
           position: "relative",
           zIndex: 10,
@@ -1147,16 +1147,16 @@ export function LandingPage() {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                 <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Phone size={15} color="#f97316" strokeWidth={1.6} /> +91 20 2712 8840
+                  <Phone size={15} color="#F28C28" strokeWidth={1.6} /> +91 20 2712 8840
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Mail size={15} color="#f97316" strokeWidth={1.6} /> desk@sparelink.in
+                  <Mail size={15} color="#F28C28" strokeWidth={1.6} /> desk@sparelink.in
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Clock size={15} color="#f97316" strokeWidth={1.6} /> {t.footer.hours}
+                  <Clock size={15} color="#F28C28" strokeWidth={1.6} /> {t.footer.hours}
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <MapPin size={15} color="#f97316" strokeWidth={1.6} /> {t.footer.location}
+                  <MapPin size={15} color="#F28C28" strokeWidth={1.6} /> {t.footer.location}
                 </span>
               </div>
             </div>

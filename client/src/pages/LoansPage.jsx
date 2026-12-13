@@ -10,10 +10,10 @@ export function LoansPage() {
   const filtered = loans.filter((l) => l.direction === tab);
 
   const statusColor = (status) => {
-    if (status === "Settled") return "#10b981";
-    if (status === "Overdue") return "#ef4444";
+    if (status === "Settled") return "#51BD83";
+    if (status === "Overdue") return "#EF5A5A";
     if (status === "Due soon") return "#f59e0b";
-    return "#22d3ee";
+    return "#55B9EF";
   };
 
   const handleMarkReturned = (id) => {
@@ -56,7 +56,7 @@ export function LoansPage() {
             <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)" }}>
               {t.loans.credits}
             </div>
-            <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#f97316", display: "flex", alignItems: "center", gap: "6px" }}>
+            <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#F28C28", display: "flex", alignItems: "center", gap: "6px" }}>
               <Award size={17} /> {user?.unit?.credits || 420}
             </div>
           </div>
@@ -65,7 +65,7 @@ export function LoansPage() {
             <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)" }}>
               {t.loans.trustScore}
             </div>
-            <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#10b981", display: "flex", alignItems: "center", gap: "6px" }}>
+            <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#51BD83", display: "flex", alignItems: "center", gap: "6px" }}>
               <ShieldCheck size={17} /> {user?.unit?.trustScore || 92}/100
             </div>
           </div>
@@ -98,7 +98,7 @@ export function LoansPage() {
               fontWeight: 600,
               fontSize: "0.88rem",
               background: tab === item.id ? "var(--brand-primary)" : "transparent",
-              color: tab === item.id ? "#060913" : "var(--text-secondary)",
+              color: tab === item.id ? "#0B1428" : "var(--text-secondary)",
             }}
           >
             {item.label}
@@ -141,7 +141,7 @@ export function LoansPage() {
                       className="btn-secondary"
                       style={{ padding: "8px 12px", fontSize: "0.8rem" }}
                     >
-                      <Check size={14} color="#10b981" />
+                      <Check size={14} color="#51BD83" />
                       <span>{t.loans.markReturned}</span>
                     </button>
                     <button
