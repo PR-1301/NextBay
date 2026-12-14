@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useApp } from "../../context/useApp";
-import { MOCK_HOLDERS } from "../../data/mockData";
+import { getClusterSeed } from "../../data/mockData";
 import { fmt, minutesAgo } from "../../lib/format";
 import { useNow } from "../../hooks/useNow";
 import { useCity } from "../city/cityContext";
@@ -14,7 +14,20 @@ const NO_UNITS = [];
 export function useClusterData() {
   const app = useApp();
   const city = useCity();
-  const { t, user, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats } = app;
+  const {
+    t,
+    user,
+    clusterId,
+    authMode,
+    stock,
+    loans,
+    incomingAlerts,
+    activeRequest,
+    waveState,
+    activeHandover,
+    clusterStats,
+    recentActivity,
+  } = app;
   const d = t.dash;
   const units = city?.units || NO_UNITS;
   const now = useNow();
@@ -121,11 +134,33 @@ export function useClusterData() {
         when: l.dateIssued,
       })
     );
+    if (authMode === "live" && Array.isArray(recentActivity)) {
+      recentActivity.forEach((r) => {
+        activity.push({
+          id: `srv-${r.id}`,
+          tone: r.status === "line_running" ? "success" : "info",
+          text:
+            r.status === "line_running" && r.downtimeMin
+              ? `${r.requesterCompany}: ${r.partQuery} (${r.downtimeMin} min)`
+              : `${r.requesterCompany}: ${r.partQuery} (${r.status})`,
+          when: ago(r.resolvedAt || r.startedAt),
+        });
+      });
+    }
 
     // ---------------- KPIs
+    const clusterHolders =
+      activeRequest?.holders?.length ? activeRequest.holders : getClusterSeed(clusterId).holders;
     const sharedItems = stock.filter((s) => s.shared).length;
     const wardsCovered = new Set(units.map((u) => u.ward?.id).filter(Boolean)).size;
-    const openHolders = MOCK_HOLDERS.filter((h) => h.isOpen).length;
+    const openHolders =
+      authMode === "live" && typeof clusterStats.openHolders === "number"
+        ? clusterStats.openHolders
+        : clusterHolders.filter((h) => h.isOpen).length;
+    const totalHolders =
+      authMode === "live" && typeof clusterStats.totalHolders === "number"
+        ? clusterStats.totalHolders
+        : clusterHolders.length;
     const openLoans = loans.filter((l) => l.status !== "Settled");
     const exposure = openLoans.reduce((s, l) => s + (l.agreedPrice || 0) * (l.quantity || 1), 0);
     const pendingRequests = incomingAlerts.filter((a) => a.status === "pending").length;
@@ -143,7 +178,7 @@ export function useClusterData() {
         unitsOnMap: units.length,
         wardsCovered,
         openHolders,
-        totalHolders: MOCK_HOLDERS.length,
+        totalHolders,
         openLoans: openLoans.length,
         exposure,
         pendingRequests,
@@ -151,5 +186,5 @@ export function useClusterData() {
         lent: loans.filter((l) => l.direction === "lent").length,
       },
     };
-  }, [user, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats, units, d, now]);
+  }, [user, clusterId, authMode, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats, recentActivity, units, d, now]);
 }

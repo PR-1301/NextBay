@@ -99,7 +99,7 @@ export function SignupPage() {
         return;
       }
       if (data.token && data.unit) {
-        loginAsDemo(data.unit.unitType || role, data.unit);
+        await loginAsDemo(data.unit.unitType || role, data.unit);
         navigate("/app");
       } else {
         setSignupError(

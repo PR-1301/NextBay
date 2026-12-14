@@ -1,14 +1,14 @@
 import { Layers, Minus, Plus } from "lucide-react";
 import { useApp } from "../../context/useApp";
-import { MATCH_COLORS } from "../../lib/geo";
+import { CLUSTER_LIST, MATCH_COLORS } from "../../lib/geo";
 import { useCity } from "../city/cityContext";
 
 const PRESETS = ["overview", "network", "street", "plan"];
 
 export function MapDock() {
-  const { t } = useApp();
+  const { t, clusterId, setClusterId } = useApp();
   const d = t.dash;
-  const { api, layer, setLayer, status, zoomHint } = useCity();
+  const { api, layer, setLayer, status, zoomHint, setSelection } = useCity();
   const disabled = status !== "ready";
 
   const legend = [
@@ -23,6 +23,22 @@ export function MapDock() {
   return (
     <div className="map-dock">
       <div className="map-dock__row">
+        <div className="seg" role="group" aria-label={d.controls.cluster || "Cluster"}>
+          {CLUSTER_LIST.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={clusterId === c.id ? "is-on" : ""}
+              aria-pressed={clusterId === c.id}
+              onClick={() => {
+                setSelection(null, { fly: false });
+                setClusterId(c.id);
+              }}
+            >
+              {c.shortName}
+            </button>
+          ))}
+        </div>
         <div className="seg" role="group" aria-label={d.controls.viewpoints}>
           {PRESETS.map((p) => (
             <button key={p} type="button" disabled={disabled} onClick={() => api.preset(p)}>

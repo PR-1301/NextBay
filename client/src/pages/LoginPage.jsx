@@ -68,7 +68,7 @@ export function LoginPage() {
         if (rememberMe) {
           localStorage.setItem("sparelink_token", data.token);
         }
-        loginAsDemo(data.unit.unitType || "factory", data.unit);
+        await loginAsDemo(data.unit.unitType || "factory", data.unit);
         navigate("/app");
       } else {
         setAuthError(
@@ -86,9 +86,14 @@ export function LoginPage() {
     }
   };
 
-  const handleQuickPreset = (presetRole) => {
-    loginAsDemo(presetRole);
-    navigate("/app");
+  const handleQuickPreset = async (presetRole) => {
+    setLoading(true);
+    try {
+      await loginAsDemo(presetRole);
+      navigate("/app");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
