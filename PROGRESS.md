@@ -46,10 +46,10 @@
 
 ### Phase 4: Code-Verified Handover, Loans & Downtime Metrics
 - Create `server/src/routes/handovers.js`:
-  - `POST /api/requests/:id/accept`: generate 4-digit pickup code, store hash, reserve quantity in `stock_items`.
-  - `POST /api/handovers/:id/verify`: verify pickup code (rate-limited on wrong attempts) to transition `awaiting_pickup → handed_over`.
+  - `POST /api/requests/:id/accept`: generate 4-digit pickup code, store hash, reserve quantity in `stock_items`, and send the pickup code / dispatch confirmation via the **Telegram Bot**.
+  - `POST /api/handovers/:id/verify`: verify pickup code (rate-limited on wrong attempts, plus optional `/verify <code>` in Telegram) to transition `awaiting_pickup → handed_over`.
   - `POST /api/handovers/:id/complete`: record `resolved_at`, compute `downtime_min` and `cost_saved`, and create the `loans` record.
-- Create `server/src/routes/loans.js` (`GET /api/loans`, `POST /api/loans/:id/return`, `POST /api/loans/:id/settle`) and a daily job to flag `due_soon` / `overdue` loans and update `trust_score`.
+- Create `server/src/routes/loans.js` (`GET /api/loans`, `POST /api/loans/:id/return`, `POST /api/loans/:id/settle`) and a daily job to flag `due_soon` / `overdue` loans, send **Telegram Bot** due-date reminders, and update `trust_score`.
 - Add aggregated cluster KPIs endpoint for `OverviewPage.jsx` and `MonitorPage.jsx`.
 
 ### Phase 5: Nagpur (MIDC / MIHAN) Cluster & Geo Adaptation
