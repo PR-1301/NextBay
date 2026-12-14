@@ -3,189 +3,187 @@ import { Lock, ShieldCheck } from "lucide-react";
 
 export function PrivacyNetworkDiagram({ lang = "en" }) {
   const [unlocked, setUnlocked] = useState(false);
+  const isHi = lang === "hi";
 
   return (
-    <div className="sl-diagram-frame">
-      <div className="sl-diagram-header">
+    <div className="sl-topo-panel" aria-label="Privacy-First Architecture Diagram">
+      <div className="sl-topo-topbar">
         <span className="sl-mono" style={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.1em" }}>
-          {lang === "hi"
+          {isHi
             ? "डेटा दृश्यता प्रोटोकॉल // एक्सेस कंट्रोल"
-            : "DATA VISIBILITY PROTOCOL // ACCESS CONTROL"}
+            : "DATA VISIBILITY PROTOCOL // DEMO STATE"}
         </span>
 
-        <div style={{ display: "inline-flex", border: "1px solid var(--sl-line-strong)" }}>
+        <div style={{ display: "inline-flex", border: "1px solid var(--sl-slate)" }}>
           <button
             type="button"
             onClick={() => setUnlocked(false)}
             className="sl-mono"
             style={{
-              padding: "4px 10px",
+              padding: "5px 10px",
               fontSize: "0.66rem",
               fontWeight: 700,
               border: 0,
               cursor: "pointer",
-              background: !unlocked ? "var(--sl-ink)" : "transparent",
-              color: !unlocked ? "var(--sl-bg)" : "var(--sl-ink-2)",
+              background: !unlocked ? "#F2F0E8" : "transparent",
+              color: !unlocked ? "#141D26" : "#A8B6AA",
             }}
           >
-            {lang === "hi" ? "डिफ़ॉल्ट: निजी" : "DEFAULT: PRIVATE"}
+            {isHi ? "डिफ़ॉल्ट: निजी" : "DEFAULT: PRIVATE"}
           </button>
           <button
             type="button"
             onClick={() => setUnlocked(true)}
             className="sl-mono"
             style={{
-              padding: "4px 10px",
+              padding: "5px 10px",
               fontSize: "0.66rem",
               fontWeight: 700,
               border: 0,
               cursor: "pointer",
-              background: unlocked ? "var(--sl-accent)" : "transparent",
-              color: unlocked ? "#FFFFFF" : "var(--sl-ink-2)",
+              background: unlocked ? "#E16F3D" : "transparent",
+              color: unlocked ? "#FFFFFF" : "#A8B6AA",
             }}
           >
-            {lang === "hi" ? "मैच स्वीकृत" : "MATCH ACCEPTED"}
+            {isHi ? "मैच स्वीकृत" : "MATCH ACCEPTED"}
           </button>
         </div>
       </div>
 
-      <div style={{ padding: "20px 18px" }}>
+      <div style={{ padding: "20px 16px", backgroundColor: "#141D26" }}>
         <svg
-          viewBox="0 0 560 230"
+          viewBox="0 0 560 228"
           role="img"
-          aria-label="Privacy-first network diagram showing masked coordinates and stock until mutual match acceptance"
+          aria-label="Privacy architecture diagram showing Node A Requester and Node B Holder with masked data until match acceptance"
           style={{ display: "block", width: "100%", height: "auto" }}
         >
-          {/* Left Node: Requesting Unit */}
-          <g transform="translate(20, 35)">
-            <rect
-              width="176"
-              height="156"
-              fill="var(--sl-bg)"
-              stroke="var(--sl-ink)"
-              strokeWidth="1.5"
-            />
-            <rect width="176" height="28" fill="var(--sl-ink)" />
-            <text x="12" y="18" className="sl-mono" fontSize="9.5" fontWeight="700" fill="var(--sl-bg)">
-              NODE A // REQUESTER
+          {/* Node A — Requester */}
+          <g transform="translate(16, 26)">
+            <rect width="178" height="172" fill="#28343E" stroke="#A8B6AA" strokeOpacity="0.4" strokeWidth="1.2" />
+            <rect width="178" height="28" fill="#0F161D" />
+            <text x="12" y="18" className="sl-mono" fontSize="9.5" fontWeight="700" fill="#F2F0E8">
+              NODE A — REQUESTER
             </text>
-            <text x="12" y="52" fontSize="12" fontWeight="700" fill="var(--sl-ink)">
+            <text x="12" y="52" fontSize="12" fontWeight="700" fill="#F2F0E8">
               Bharat Gears — Unit B
             </text>
-            <text x="12" y="76" className="sl-mono" fontSize="9.5" fill="var(--sl-ink-3)">
-              NEED: 6205-2RS × 1
+            <text x="12" y="74" className="sl-mono" fontSize="9.5" fill="#E16F3D">
+              NEED: SKF 6205-2RS × 1
             </text>
-            <line x1="12" y1="90" x2="164" y2="90" stroke="var(--sl-line-strong)" />
-            <text x="12" y="110" className="sl-mono" fontSize="9" fill="var(--sl-ink-2)">
+            <line x1="12" y1="88" x2="166" y2="88" stroke="#A8B6AA" strokeOpacity="0.25" />
+            <text x="12" y="108" className="sl-mono" fontSize="9" fill="#F2F0E8" fillOpacity={unlocked ? 0.95 : 0.68}>
               {unlocked ? "GPS: 18.6298, 73.8412" : "GPS: MASKED (ZONE E)"}
             </text>
-            <text x="12" y="128" className="sl-mono" fontSize="9" fill="var(--sl-ink-2)">
-              {unlocked ? "TEL: +91 98230 44120" : "TEL: HIDDEN"}
+            <text x="12" y="128" className="sl-mono" fontSize="9" fill="#F2F0E8" fillOpacity={unlocked ? 0.95 : 0.68}>
+              {unlocked ? "TEL: +91 98230 44120" : "PHONE: HIDDEN"}
             </text>
-            <text x="12" y="146" className="sl-mono" fontSize="9" fill="var(--sl-ink-2)">
-              REGISTER: PRIVATE
+            <text x="12" y="148" className="sl-mono" fontSize="9" fill="#A8B6AA">
+              INVENTORY: PRIVATE
             </text>
           </g>
 
-          {/* Center Channel */}
+          {/* Center Controlled Channel */}
           <g>
             <line
-              x1="196"
-              y1="113"
-              x2="364"
-              y2="113"
-              stroke={unlocked ? "var(--sl-accent)" : "var(--sl-ink)"}
-              strokeOpacity={unlocked ? 1 : 0.35}
-              strokeWidth={unlocked ? 2.2 : 1.5}
-              strokeDasharray={unlocked ? "none" : "4 4"}
+              x1="194"
+              y1="112"
+              x2="366"
+              y2="112"
+              className={unlocked ? "sl-route-animated" : ""}
+              stroke={unlocked ? "#E16F3D" : "#A8B6AA"}
+              strokeOpacity={unlocked ? 1 : 0.3}
+              strokeWidth={unlocked ? 2.4 : 1.4}
+              strokeDasharray={unlocked ? "6 6" : "4 5"}
             />
             <rect
-              x="224"
-              y="92"
-              width="112"
-              height="42"
-              fill={unlocked ? "var(--sl-accent)" : "var(--sl-bg-alt)"}
-              stroke={unlocked ? "var(--sl-accent)" : "var(--sl-ink)"}
-              strokeWidth="1.2"
+              x="222"
+              y="90"
+              width="116"
+              height="44"
+              rx="2"
+              fill={unlocked ? "#E16F3D" : "#141D26"}
+              stroke={unlocked ? "#E16F3D" : "#A8B6AA"}
+              strokeOpacity={unlocked ? 1 : 0.45}
             />
             <text
               x="280"
-              y="110"
+              y="109"
               textAnchor="middle"
               className="sl-mono"
               fontSize="8.5"
               fontWeight="700"
-              fill={unlocked ? "#FFFFFF" : "var(--sl-ink)"}
+              fill={unlocked ? "#FFFFFF" : "#A8B6AA"}
             >
-              {unlocked ? "HANDOVER CODE" : "ZERO PUBLIC PINS"}
+              {unlocked ? "CONTROLLED LINK" : "ZERO PUBLIC PINS"}
             </text>
             <text
               x="280"
               y="125"
               textAnchor="middle"
               className="sl-mono"
-              fontSize="10"
+              fontSize="9.5"
               fontWeight="700"
-              fill={unlocked ? "#FFFFFF" : "var(--sl-ink-3)"}
+              fill={unlocked ? "#FFFFFF" : "#F2F0E8"}
             >
-              {unlocked ? "PIN: 4829 · LOCKED" : "WAVE MATCH ONLY"}
+              {unlocked ? "CODE: 4829 · ACTIVE" : "SEALED LEDGER"}
             </text>
           </g>
 
-          {/* Right Node: Holding Unit */}
-          <g transform="translate(364, 35)">
+          {/* Node B — Holder */}
+          <g transform="translate(366, 26)">
             <rect
-              width="176"
-              height="156"
-              fill="var(--sl-bg)"
-              stroke={unlocked ? "var(--sl-accent)" : "var(--sl-ink)"}
-              strokeWidth="1.5"
+              width="178"
+              height="172"
+              fill="#28343E"
+              stroke={unlocked ? "#E16F3D" : "#A8B6AA"}
+              strokeOpacity={unlocked ? 1 : 0.4}
+              strokeWidth="1.2"
             />
-            <rect width="176" height="28" fill={unlocked ? "var(--sl-accent)" : "var(--sl-sage)"} />
+            <rect width="178" height="28" fill={unlocked ? "#E16F3D" : "#A8B6AA"} />
             <text
               x="12"
               y="18"
               className="sl-mono"
               fontSize="9.5"
               fontWeight="700"
-              fill={unlocked ? "#FFFFFF" : "#151C24"}
+              fill={unlocked ? "#FFFFFF" : "#141D26"}
             >
-              NODE B // HOLDER
+              NODE B — HOLDER
             </text>
-            <text x="12" y="52" fontSize="12" fontWeight="700" fill="var(--sl-ink)">
+            <text x="12" y="52" fontSize="12" fontWeight="700" fill="#F2F0E8">
               {unlocked ? "Apex Precision — Unit D" : "Verified Holder #D"}
             </text>
-            <text x="12" y="76" className="sl-mono" fontSize="9.5" fill="var(--sl-ink-3)">
+            <text x="12" y="74" className="sl-mono" fontSize="9.5" fill="#A8B6AA">
               {unlocked ? "FAG 6205-2RS · 8 MIN" : "PART: MATCHED (~8 MIN)"}
             </text>
-            <line x1="12" y1="90" x2="164" y2="90" stroke="var(--sl-line-strong)" />
-            <text x="12" y="110" className="sl-mono" fontSize="9" fill="var(--sl-ink-2)">
-              {unlocked ? "GATE: Plot C-22, Sec 7" : "GATE: SEALED"}
+            <line x1="12" y1="88" x2="166" y2="88" stroke="#A8B6AA" strokeOpacity="0.25" />
+            <text x="12" y="108" className="sl-mono" fontSize="9" fill="#F2F0E8" fillOpacity={unlocked ? 0.95 : 0.68}>
+              {unlocked ? "GATE: Plot C-22, Sec 7" : "GATE ADDRESS: SEALED"}
             </text>
-            <text x="12" y="128" className="sl-mono" fontSize="9" fill="var(--sl-ink-2)">
-              {unlocked ? "TEL: +91 98231 11902" : "TEL: SEALED"}
+            <text x="12" y="128" className="sl-mono" fontSize="9" fill="#F2F0E8" fillOpacity={unlocked ? 0.95 : 0.68}>
+              {unlocked ? "TEL: +91 98231 11902" : "PHONE: HIDDEN"}
             </text>
-            <text x="12" y="146" className="sl-mono" fontSize="9" fill="var(--sl-ink-2)">
-              {unlocked ? "STOCK: 3 PCS CONFIRMED" : "STOCK COUNT: HIDDEN"}
+            <text x="12" y="148" className="sl-mono" fontSize="9" fill="#A8B6AA">
+              {unlocked ? "STOCK: 3 PCS LOCKED" : "STOCK COUNT: HIDDEN"}
             </text>
           </g>
         </svg>
       </div>
 
-      <div className="sl-diagram-footer">
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontWeight: 600 }}>
+      <div className="sl-topo-legend" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", color: "#F2F0E8" }}>
           {unlocked ? (
-            <ShieldCheck size={15} color="var(--sl-accent)" />
+            <ShieldCheck size={14} color="#E16F3D" />
           ) : (
-            <Lock size={15} color="var(--sl-ink-2)" />
+            <Lock size={14} color="#A8B6AA" />
           )}
           {unlocked
-            ? lang === "hi"
-              ? "मैच स्वीकार करने पर केवल दो यूनिट के बीच पता और 4-अंकीय कोड साझा होता है।"
-              : "Coordinates, gate address, and 4-digit pickup code unlock strictly between the two matched units."
-            : lang === "hi"
-              ? "कोई भी प्रतिस्पर्धी आपका पूरा स्टॉक रजिस्टर या सटीक स्थान नहीं देख सकता।"
-              : "Competitors never see your full spare-parts register, stock counts, or exact factory pin."}
+            ? isHi
+              ? "स्वीकृति के बाद केवल दोनों यूनिट्स के बीच गेट पता और 4-अंकीय कोड साझा होता है।"
+              : "Illustrative accepted state: gate address and 4-digit pickup code unlock strictly between matched units."
+            : isHi
+              ? "डिफ़ॉल्ट रूप से किसी भी यूनिट का स्टॉक रजिस्टर या सटीक स्थान सार्वजनिक नहीं होता।"
+              : "Default state: coordinates, inventory registers, phone numbers, and stock counts remain private."}
         </span>
       </div>
     </div>

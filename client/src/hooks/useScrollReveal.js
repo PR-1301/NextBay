@@ -19,7 +19,7 @@ export function useScrollReveal(threshold = 0.12, repeat = true) {
           }
         });
       },
-      { threshold, rootMargin: "-20px 0px -20px 0px" }
+      { threshold, rootMargin: "-40px 0px -40px 0px" }
     );
 
     observer.observe(el);
