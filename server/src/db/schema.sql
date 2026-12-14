@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS units (
   lng DOUBLE PRECISION,
   address TEXT,
   phone TEXT,
+  telegram_chat_id TEXT,
   trust_score INTEGER NOT NULL DEFAULT 80,
   credits INTEGER NOT NULL DEFAULT 0,
   hourly_downtime_cost INTEGER NOT NULL DEFAULT 15000,

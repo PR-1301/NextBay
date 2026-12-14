@@ -87,6 +87,13 @@ async function init() {
         ) THEN
           ALTER TABLE users DROP COLUMN role;
         END IF;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'units' AND column_name = 'telegram_chat_id'
+        ) THEN
+          ALTER TABLE units ADD COLUMN telegram_chat_id TEXT;
+        END IF;
       END $$;
       DROP INDEX IF EXISTS idx_users_role;
     `);
@@ -179,6 +186,34 @@ async function init() {
         variant: "Double Lip Viton",
         brand: "CFW",
         quantity: 9,
+        unit_measure: "pcs",
+        shared: true,
+      },
+      {
+        id: "stk-dealer-1",
+        unit_id: "unit-dealer-1",
+        raw_text: "SKF 6205-2RS bearing",
+        cleaned_name: "SKF 6205-2RS Deep-Groove Bearing",
+        category: "Bearing",
+        part_code: "6205",
+        dimensions: "25 × 52 × 15 mm",
+        variant: "2RS (Rubber Seal)",
+        brand: "SKF",
+        quantity: 12,
+        unit_measure: "pcs",
+        shared: true,
+      },
+      {
+        id: "stk-dealer-2",
+        unit_id: "unit-dealer-1",
+        raw_text: "FAG 6205-ZZ bearing",
+        cleaned_name: "FAG 6205-ZZ Shielded Bearing",
+        category: "Bearing",
+        part_code: "6205",
+        dimensions: "25 × 52 × 15 mm",
+        variant: "ZZ (Metal Shield)",
+        brand: "FAG",
+        quantity: 8,
         unit_measure: "pcs",
         shared: true,
       },

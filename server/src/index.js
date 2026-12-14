@@ -2,8 +2,12 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
 import { checkDbHealth } from "./db/pool.js";
+import alertsRoutes from "./routes/alerts.js";
 import authRoutes from "./routes/auth.js";
+import eventsRoutes from "./routes/events.js";
+import requestsRoutes from "./routes/requests.js";
 import stockRoutes from "./routes/stock.js";
+import { startTelegramBot } from "./services/telegramBot.js";
 
 const app = express();
 
@@ -26,6 +30,9 @@ app.get("/health", async (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/stock", stockRoutes);
+app.use("/api/requests", requestsRoutes);
+app.use("/api/alerts", alertsRoutes);
+app.use("/api/events", eventsRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Route not found" });
@@ -41,4 +48,5 @@ app.use((err, _req, res, _next) => {
 
 app.listen(env.port, () => {
   console.log(`[server] SpareLink API listening on http://localhost:${env.port}`);
+  startTelegramBot();
 });
