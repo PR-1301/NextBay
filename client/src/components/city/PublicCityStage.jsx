@@ -7,7 +7,7 @@ import { WardMap2D } from "./WardMap2D";
 const EMPTY_UNITS = [];
 
 export function PublicCityStage() {
-  const { theme, t, introDone } = useApp();
+  const { theme, t, introDone, clusterId } = useApp();
   const engineRef = useRef(null);
   const [status, setStatus] = useState(() => (isWebGLAvailable() ? "loading" : "unsupported"));
 
@@ -53,8 +53,10 @@ export function PublicCityStage() {
       {status !== "unsupported" && status !== "error" && (
         <SceneBoundary onError={() => setStatus("error")}>
           <CityScene
+            key={clusterId}
             engineRef={engineRef}
             handlers={handlers}
+            clusterId={clusterId}
             theme={theme}
             mode="ambient"
             units={EMPTY_UNITS}
@@ -72,6 +74,7 @@ export function PublicCityStage() {
       {(status === "unsupported" || status === "error") && (
         <div className="city-fallback">
           <WardMap2D
+            clusterId={clusterId}
             units={EMPTY_UNITS}
             variant={theme === "dark" ? "blueprint" : "paper"}
             decorative

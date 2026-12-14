@@ -30,19 +30,25 @@ export function LoginPage() {
     }, 550);
   };
 
-  const handleVerifyLogin = (e) => {
+  const handleVerifyLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      loginAsDemo("factory");
+    try {
+      await loginAsDemo("factory");
       navigate("/app");
-    }, 650);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleQuickPreset = (presetRole) => {
-    loginAsDemo(presetRole);
-    navigate("/app");
+  const handleQuickPreset = async (presetRole) => {
+    setLoading(true);
+    try {
+      await loginAsDemo(presetRole);
+      navigate("/app");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

@@ -4,10 +4,13 @@ import {
   Activity,
   AlertTriangle,
   Bell,
+  Check,
+  ExternalLink,
   Globe,
   Handshake,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
   Moon,
   Package,
   Radio,
@@ -85,8 +88,101 @@ function NotificationsMenu() {
   );
 }
 
+function TelegramConnectMenu() {
+  const { user, authMode, telegramInfo, refreshTelegramLink } = useApp();
+  const [open, setOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const ref = useDismiss(open, setOpen);
+
+  const handleOpen = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && authMode === "live") {
+      refreshTelegramLink();
+    }
+  };
+
+  const handleRefresh = async () => {
+    setChecking(true);
+    await refreshTelegramLink();
+    setChecking(false);
+  };
+
+  const connected = Boolean(telegramInfo?.connected);
+
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button
+        type="button"
+        className="nav-icon-btn"
+        aria-label="Connect Telegram Bot"
+        aria-expanded={open}
+        title={connected ? "Telegram connected" : "Connect Telegram"}
+        onClick={handleOpen}
+      >
+        <MessageCircle size={17} color={connected ? "#51BD83" : undefined} />
+        {connected && (
+          <span
+            className="nav-icon-btn__badge"
+            style={{ background: "#51BD83", width: "8px", height: "8px", minWidth: "8px", padding: 0 }}
+          />
+        )}
+      </button>
+      {open && (
+        <div className="menu menu--wide" role="menu">
+          <div className="menu__title">
+            Telegram Alerts {connected ? "· Connected ✅" : "· Not linked"}
+          </div>
+          {authMode !== "live" ? (
+            <p className="menu__empty">
+              Sign in with the live server running to link <code>{user?.unit?.id}</code> with Telegram.
+            </p>
+          ) : (
+            <div style={{ padding: "8px 12px 12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+              <p style={{ margin: 0, fontSize: "0.8rem", opacity: 0.85, lineHeight: 1.4 }}>
+                Receive urgent Line Down wave alerts, 4-digit pickup codes, and loan reminders in Telegram.
+              </p>
+              {telegramInfo?.deepLink ? (
+                <a
+                  href={telegramInfo.deepLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-pill btn-pill--primary btn-pill--sm"
+                  style={{ justifyContent: "center", textDecoration: "none" }}
+                >
+                  <ExternalLink size={14} />
+                  <span>{connected ? "Open @"+telegramInfo.botUsername : "Connect Telegram Bot"}</span>
+                </a>
+              ) : (
+                <div style={{ fontSize: "0.78rem", opacity: 0.85 }}>
+                  Open your bot in Telegram and send <code>/link {user?.unit?.id}</code>.
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <small style={{ opacity: 0.7 }}>
+                  Unit ID: <code>{user?.unit?.id}</code>
+                </small>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={handleRefresh}
+                  disabled={checking}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.78rem" }}
+                >
+                  {connected ? <Check size={13} /> : <RefreshCw size={13} />}
+                  <span>{checking ? "Checking..." : "Refresh status"}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProfileMenu({ onSwitchRole }) {
-  const { t, user, lang, setLang, logout } = useApp();
+  const { t, user, lang, setLang, logout, authMode, telegramInfo, refreshTelegramLink } = useApp();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, setOpen);
@@ -109,7 +205,9 @@ function ProfileMenu({ onSwitchRole }) {
             <div>
               <b>{user.name}</b>
               <small>{user.unit.name}</small>
-              <span className="menu__role">{isFactory ? t.appNav.factoryRole : t.appNav.dealerRole}</span>
+              <span className="menu__role">
+                {isFactory ? t.appNav.factoryRole : t.appNav.dealerRole} · {authMode === "live" ? "Live DB" : "Demo"}
+              </span>
             </div>
           </div>
           <div className="menu__stats">
@@ -120,6 +218,23 @@ function ProfileMenu({ onSwitchRole }) {
               {d.nav.trust} <b>{user.unit.trustScore}</b>/100
             </span>
           </div>
+          {telegramInfo?.deepLink ? (
+            <a
+              role="menuitem"
+              href={telegramInfo.deepLink}
+              target="_blank"
+              rel="noreferrer"
+              className="menu__item"
+              onClick={() => {
+                setOpen(false);
+                setTimeout(() => refreshTelegramLink(), 2500);
+              }}
+              style={{ textDecoration: "none" }}
+            >
+              <MessageCircle size={15} color={telegramInfo.connected ? "#51BD83" : undefined} />{" "}
+              {telegramInfo.connected ? "Telegram Connected ✅" : "Connect Telegram"}
+            </a>
+          ) : null}
           <button
             type="button"
             role="menuitem"
@@ -257,6 +372,7 @@ function ShellInner() {
           >
             <span className="nav-icon-btn__text">{lang === "en" ? "हि" : "EN"}</span>
           </button>
+          <TelegramConnectMenu />
           <NotificationsMenu />
           <button
             type="button"

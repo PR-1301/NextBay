@@ -1,8 +1,8 @@
 import { ArrowUpRight, Clock, MapPin, Navigation, Package, X } from "lucide-react";
 import { useApp } from "../../context/useApp";
-import { MOCK_HOLDERS } from "../../data/mockData";
+import { getClusterSeed } from "../../data/mockData";
 import { fmt, formatINR } from "../../lib/format";
-import { MATCH_COLORS, WARDS } from "../../lib/geo";
+import { MATCH_COLORS } from "../../lib/geo";
 import { useCity } from "../city/cityContext";
 
 function kindLabel(u, d) {
@@ -57,10 +57,14 @@ function HolderFacts({ h, d, status }) {
 }
 
 export function LocationPanel() {
-  const { t } = useApp();
+  const { t, activeRequest } = useApp();
   const d = t.dash;
   const city = useCity();
-  const { selection, setSelection, units } = city;
+  const { selection, setSelection, units, clusterId, clusterGeo } = city;
+  const wards = clusterGeo?.wards || [];
+  const holders = activeRequest?.holders?.length
+    ? activeRequest.holders
+    : getClusterSeed(clusterId).holders;
 
   // --- unit selected
   if (selection?.type === "unit") {
@@ -112,7 +116,7 @@ export function LocationPanel() {
 
   // --- ward selected
   if (selection?.type === "ward") {
-    const w = WARDS.find((x) => x.id === selection.id);
+    const w = wards.find((x) => x.id === selection.id);
     if (w) {
       const here = units.filter((u) => u.ward?.id === w.id);
       return (
@@ -120,7 +124,7 @@ export function LocationPanel() {
           <header className="location-panel__head">
             <span className="kicker" style={{ "--c": w.zoneColor }}>
               <span className="kicker__dot" />
-              {fmt(d.panel.zoneLine, { zone: w.zone })}
+              {fmt(d.panel.zoneLine, { authority: clusterGeo?.authority || "MIDC", zone: w.zone })}
             </span>
             <button type="button" className="icon-btn" onClick={() => setSelection(null, { fly: false })} aria-label={d.panel.close}>
               <X size={16} />
@@ -160,7 +164,7 @@ export function LocationPanel() {
       </header>
       <p className="muted small">{d.panel.nearbySub}</p>
       <ul className="unit-list">
-        {MOCK_HOLDERS.map((h, i) => {
+        {holders.map((h, i) => {
           const u = byId[h.id];
           return (
             <li key={h.id}>

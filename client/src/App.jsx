@@ -28,7 +28,10 @@ function PageSkeleton() {
 }
 
 function ProtectedApp() {
-  const { user } = useApp();
+  const { user, authBooting } = useApp();
+  if (authBooting) {
+    return <PageSkeleton />;
+  }
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -36,7 +39,8 @@ function ProtectedApp() {
 }
 
 function DefaultAppRedirect() {
-  const { user } = useApp();
+  const { user, authBooting } = useApp();
+  if (authBooting) return <PageSkeleton />;
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to="/app/overview" replace />;
 }

@@ -15,4 +15,5 @@ export const env = {
   groqApiKey: process.env.GROQ_API_KEY || process.env.GROQ_API || "",
   groqVisionModel: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
   groqTextModel: process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b",
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
 };

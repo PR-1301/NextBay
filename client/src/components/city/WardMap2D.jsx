@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useApp } from "../../context/useApp";
-import { unitsByWard, WARDS, WORLD_BOUNDS } from "../../lib/geo";
+import { DEFAULT_CLUSTER_ID, getClusterGeo, unitsByWard } from "../../lib/geo";
 import { plural } from "../../lib/format";
 
 const PAD = 24;
-const FULL = {
-  x: WORLD_BOUNDS.minX - PAD,
-  y: -WORLD_BOUNDS.maxY - PAD,
-  w: WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX + PAD * 2,
-  h: WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY + PAD * 2,
-};
+function fullBoundsFor(worldBounds) {
+  return {
+    x: worldBounds.minX - PAD,
+    y: -worldBounds.maxY - PAD,
+    w: worldBounds.maxX - worldBounds.minX + PAD * 2,
+    h: worldBounds.maxY - worldBounds.minY + PAD * 2,
+  };
+}
 
 const replyMinutes = (h) => {
   if (!h?.isOpen) return null;
@@ -46,6 +48,7 @@ function layerStyle(layer, ward, wardUnits, variant) {
 }
 
 export function WardMap2D({
+  clusterId = DEFAULT_CLUSTER_ID,
   units = [],
   variant = "paper",
   layer = "network",
@@ -59,9 +62,20 @@ export function WardMap2D({
 }) {
   const { t } = useApp();
   const d = t.dash;
+  const clusterGeo = useMemo(() => getClusterGeo(clusterId), [clusterId]);
+  const wards = clusterGeo.wards;
+  const FULL = useMemo(() => fullBoundsFor(clusterGeo.worldBounds), [clusterGeo]);
   const wrapRef = useRef(null);
   const svgRef = useRef(null);
-  const [view, setView] = useState(FULL);
+  const [viewState, setViewState] = useState(() => ({ clusterId, box: FULL }));
+  const view = viewState.clusterId === clusterId ? viewState.box : FULL;
+  const setView = (updater) => {
+    setViewState((prev) => {
+      const cur = prev.clusterId === clusterId ? prev.box : FULL;
+      const next = typeof updater === "function" ? updater(cur) : updater;
+      return { clusterId, box: next };
+    });
+  };
   const [pxWidth, setPxWidth] = useState(800);
   const [hover, setHover] = useState(null); // {type, id, x, y}
   const drag = useRef(null);
@@ -155,7 +169,7 @@ export function WardMap2D({
   const showWardLabels = scale >= 1.35 || pxWidth > 900;
   const showUnitNames = scale >= 2.1;
   const blueprint = variant === "blueprint";
-  const hoverWard = hover?.type === "ward" ? WARDS.find((w) => w.id === hover.id) : null;
+  const hoverWard = hover?.type === "ward" ? wards.find((w) => w.id === hover.id) : null;
   const hoverUnit = hover?.type === "unit" ? units.find((u) => u.id === hover.id) : null;
 
   return (
@@ -184,7 +198,7 @@ export function WardMap2D({
         )}
         {blueprint && <rect x={FULL.x - 400} y={FULL.y - 400} width={FULL.w + 800} height={FULL.h + 800} fill="url(#bp-grid)" />}
 
-        {WARDS.map((w) => {
+        {wards.map((w) => {
           const wu = byWard[w.id] || [];
           const st = layerStyle(layer, w, wu, variant);
           const active = selectedWardId === w.id || (hover?.type === "ward" && hover.id === w.id);
@@ -215,7 +229,7 @@ export function WardMap2D({
         })}
 
         {/* ward labels — appear as you zoom in (always for wards with units) */}
-        {WARDS.map((w) => {
+        {wards.map((w) => {
           const has = (byWard[w.id] || []).length > 0;
           if (!showWardLabels && !has && selectedWardId !== w.id) return null;
           return (

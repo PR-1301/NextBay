@@ -14,35 +14,63 @@ import {
 import { BrandLogo } from "../components/BrandLogo";
 import { LeafletMap } from "../components/LeafletMap";
 import { useApp } from "../context/useApp";
+import { CLUSTER_LIST, CLUSTERS, DEFAULT_CLUSTER_ID } from "../lib/geo";
 
 export function SignupPage() {
-  const { lang, setLang, t, loginAsDemo } = useApp();
+  const { lang, setLang, t, loginAsDemo, signupWithBackend } = useApp();
   const navigate = useNavigate();
 
   const [step, setStep] = useState("phone"); // 'phone' | 'otp' | 'setup'
   const [phone, setPhone] = useState("+91 98230 44120");
   const [otp, setOtp] = useState("123456");
   const [role, setRole] = useState("factory");
+  const [signupClusterId, setSignupClusterId] = useState(DEFAULT_CLUSTER_ID);
   const [unitName, setUnitName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
-  const [coords, setCoords] = useState({ lat: 18.6298, lng: 73.8412 });
+  const [coords, setCoords] = useState(CLUSTERS[DEFAULT_CLUSTER_ID].origin);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleCompleteSignup = (e) => {
+  const handleCompleteSignup = async (e) => {
     e.preventDefault();
-    loginAsDemo(role, {
-      id: `unit-${Date.now()}`,
-      name: unitName || (role === "factory" ? "Factory Unit" : "Industrial Dealer"),
-      role,
-      contactPerson: contactPerson || "Supervisor",
-      phone,
-      address: `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • MIDC Cluster`,
-      lat: coords.lat,
-      lng: coords.lng,
-      credits: 100,
-      trustScore: 80,
-      machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
-    });
-    navigate("/app");
+    setSubmitting(true);
+    const clusterMeta = CLUSTERS[signupClusterId] || CLUSTERS[DEFAULT_CLUSTER_ID];
+    const resolvedUnitName = unitName || (role === "factory" ? "Factory Unit" : "Industrial Dealer");
+    const resolvedContact = contactPerson || "Supervisor";
+    const resolvedAddress = `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • ${clusterMeta.shortName}`;
+
+    try {
+      await signupWithBackend({
+        companyName: resolvedUnitName,
+        unitName: resolvedUnitName,
+        unitType: role,
+        contactName: resolvedContact,
+        phone,
+        address: resolvedAddress,
+        clusterId: clusterMeta.id,
+        lat: coords.lat,
+        lng: coords.lng,
+        machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
+      });
+      navigate("/app");
+    } catch {
+      await loginAsDemo(role, {
+        id: `unit-${Date.now()}`,
+        name: resolvedUnitName,
+        role,
+        clusterId: clusterMeta.id,
+        contactPerson: resolvedContact,
+        phone,
+        address: resolvedAddress,
+        lat: coords.lat,
+        lng: coords.lng,
+        credits: 100,
+        trustScore: 80,
+        machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
+      });
+      navigate("/app");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -340,13 +368,33 @@ export function SignupPage() {
               </div>
 
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "8px", flexWrap: "wrap" }}>
                   <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: "6px" }}>
                     <MapPin size={14} color="#F28C28" /> {t.auth.locationPin}
                   </span>
-                  <span className="font-mono" style={{ fontSize: "0.74rem", color: "var(--brand-accent)" }}>
-                    {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
-                  </span>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    {CLUSTER_LIST.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSignupClusterId(c.id);
+                          setCoords(c.origin);
+                        }}
+                        style={{
+                          padding: "4px 9px",
+                          borderRadius: "8px",
+                          fontSize: "0.72rem",
+                          cursor: "pointer",
+                          background: signupClusterId === c.id ? "rgba(242, 140, 40, 0.2)" : "rgba(255,255,255,0.04)",
+                          border: signupClusterId === c.id ? "1px solid #F28C28" : "1px solid rgba(255,255,255,0.12)",
+                          color: signupClusterId === c.id ? "#fff" : "var(--text-secondary)",
+                        }}
+                      >
+                        {c.shortName}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <LeafletMap
                   center={[coords.lat, coords.lng]}
@@ -357,8 +405,8 @@ export function SignupPage() {
                 />
               </div>
 
-              <button type="submit" className="btn-primary" style={{ width: "100%" }}>
-                <span>{t.auth.completeSetup}</span>
+              <button type="submit" disabled={submitting} className="btn-primary" style={{ width: "100%" }}>
+                <span>{submitting ? "Creating..." : t.auth.completeSetup}</span>
                 <ArrowRight size={17} className="btn-arrow" />
               </button>
             </form>
