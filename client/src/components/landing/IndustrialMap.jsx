@@ -62,32 +62,41 @@ function sliceLineString(coords, progress) {
   return [...coords.slice(0, idx + 1), tip];
 }
 
-function applyIndustrialPalette(map) {
+function applyIndustrialPalette(map, theme = "dark") {
   const style = map.getStyle();
   if (!style || !Array.isArray(style.layers)) return;
+  const isLight = theme === "light";
 
   for (const layer of style.layers) {
     try {
       const id = layer.id.toLowerCase();
       if (layer.type === "background") {
-        map.setPaintProperty(layer.id, "background-color", "#101820");
+        map.setPaintProperty(layer.id, "background-color", isLight ? "#EAE7DD" : "#101820");
       } else if (layer.type === "fill") {
         if (id.includes("water")) {
-          map.setPaintProperty(layer.id, "fill-color", "#0A1016");
+          map.setPaintProperty(layer.id, "fill-color", isLight ? "#CFE0E8" : "#0A1016");
         } else if (id.includes("industrial") || id.includes("commercial")) {
-          map.setPaintProperty(layer.id, "fill-color", "#17222D");
+          map.setPaintProperty(layer.id, "fill-color", isLight ? "#E2DFD5" : "#17222D");
           map.setPaintProperty(layer.id, "fill-opacity", 0.75);
         } else if (id.includes("park") || id.includes("green") || id.includes("forest") || id.includes("grass")) {
-          map.setPaintProperty(layer.id, "fill-color", "#131F1B");
+          map.setPaintProperty(layer.id, "fill-color", isLight ? "#DCE4DA" : "#131F1B");
         } else if (id.includes("building")) {
-          map.setPaintProperty(layer.id, "fill-color", "#1B2733");
+          map.setPaintProperty(layer.id, "fill-color", isLight ? "#D6D2C7" : "#1B2733");
           map.setPaintProperty(layer.id, "fill-opacity", 0.55);
         }
       } else if (layer.type === "line") {
         if (id.includes("motorway") || id.includes("trunk") || id.includes("primary")) {
-          map.setPaintProperty(layer.id, "line-color", id.includes("casing") ? "#0C131A" : "#556E85");
+          map.setPaintProperty(
+            layer.id,
+            "line-color",
+            id.includes("casing") ? (isLight ? "#EAE7DD" : "#0C131A") : (isLight ? "#7A8A99" : "#556E85")
+          );
         } else if (id.includes("secondary") || id.includes("tertiary")) {
-          map.setPaintProperty(layer.id, "line-color", id.includes("casing") ? "#0D151D" : "#3A4E61");
+          map.setPaintProperty(
+            layer.id,
+            "line-color",
+            id.includes("casing") ? (isLight ? "#EAE7DD" : "#0D151D") : (isLight ? "#9AA8B5" : "#3A4E61")
+          );
         } else if (
           id.includes("road") ||
           id.includes("street") ||
@@ -95,13 +104,17 @@ function applyIndustrialPalette(map) {
           id.includes("minor") ||
           id.includes("service")
         ) {
-          map.setPaintProperty(layer.id, "line-color", id.includes("casing") ? "#0E161E" : "#263645");
+          map.setPaintProperty(
+            layer.id,
+            "line-color",
+            id.includes("casing") ? (isLight ? "#EAE7DD" : "#0E161E") : (isLight ? "#BDC7D0" : "#263645")
+          );
         } else if (id.includes("rail")) {
-          map.setPaintProperty(layer.id, "line-color", "#2E4050");
+          map.setPaintProperty(layer.id, "line-color", isLight ? "#9AA6B2" : "#2E4050");
         }
       } else if (layer.type === "symbol" && layer.layout && layer.layout["text-field"]) {
-        map.setPaintProperty(layer.id, "text-color", "#B4C2B7");
-        map.setPaintProperty(layer.id, "text-halo-color", "#0D141B");
+        map.setPaintProperty(layer.id, "text-color", isLight ? "#28343E" : "#B4C2B7");
+        map.setPaintProperty(layer.id, "text-halo-color", isLight ? "#F2F0E8" : "#0D141B");
         map.setPaintProperty(layer.id, "text-halo-width", 1.5);
       }
     } catch {
@@ -110,8 +123,10 @@ function applyIndustrialPalette(map) {
   }
 }
 
-export function IndustrialMap({ lang = "en", ready = true }) {
+export function IndustrialMap({ lang = "en", theme = "light", ready = true }) {
   const isHi = lang === "hi";
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const mapLoadedRef = useRef(false);
@@ -121,6 +136,13 @@ export function IndustrialMap({ lang = "en", ready = true }) {
 
   const [mapLoaded, setMapLoaded] = useState(false);
   const [inViewport, setInViewport] = useState(true);
+
+  // Re-apply map palette whenever theme toggles
+  useEffect(() => {
+    if (mapRef.current && mapLoadedRef.current) {
+      applyIndustrialPalette(mapRef.current, theme);
+    }
+  }, [theme]);
 
   // Pause exchange animation loop when hero is scrolled off-screen
   useEffect(() => {
@@ -180,7 +202,7 @@ export function IndustrialMap({ lang = "en", ready = true }) {
     );
 
     map.on("style.load", () => {
-      applyIndustrialPalette(map);
+      applyIndustrialPalette(map, themeRef.current);
 
       if (!map.getSource(ROUTE_SOURCE_ID)) {
         map.addSource(ROUTE_SOURCE_ID, {

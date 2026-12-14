@@ -392,7 +392,7 @@ export function LandingPage() {
           aria-labelledby="sl-hero-title"
         >
           <div className="sl-hero__map-bg">
-            <IndustrialMap lang={lang} ready={introDone} />
+            <IndustrialMap lang={lang} theme={theme} ready={introDone} />
           </div>
 
           <div className="sl-hero__scrim" aria-hidden="true" />
@@ -921,7 +921,7 @@ export function LandingPage() {
             <span className="sl-display" style={{ fontWeight: 700, letterSpacing: "0.06em" }}>
               SPARELINK
             </span>
-            <span className="sl-mono" style={{ fontSize: "0.74rem", color: "var(--sl-sage)" }}>
+            <span className="sl-mono sl-footer__muted" style={{ fontSize: "0.74rem" }}>
               · {t.footer.location}
             </span>
           </div>
@@ -931,23 +931,15 @@ export function LandingPage() {
               <button
                 key={sec}
                 type="button"
+                className="sl-footer__link"
                 onClick={() => scrollToSection(sec)}
-                style={{
-                  background: "transparent",
-                  border: 0,
-                  padding: 0,
-                  color: "rgba(242, 240, 232, 0.82)",
-                  fontSize: "0.84rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
               >
                 {t.nav[sec]}
               </button>
             ))}
           </div>
 
-          <div style={{ fontSize: "0.78rem", color: "var(--sl-sage)" }}>
+          <div className="sl-footer__muted" style={{ fontSize: "0.78rem" }}>
             © {new Date().getFullYear()} {t.footer.copyright}
           </div>
         </div>
