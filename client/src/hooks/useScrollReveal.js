@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export function useScrollReveal(threshold = 0.15) {
+export function useScrollReveal(threshold = 0.12, repeat = true) {
   const ref = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
 
@@ -13,16 +13,18 @@ export function useScrollReveal(threshold = 0.15) {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
             setIsVisible(true);
-            observer.unobserve(entry.target);
+            if (!repeat) observer.unobserve(entry.target);
+          } else if (repeat) {
+            setIsVisible(false);
           }
         });
       },
-      { threshold }
+      { threshold, rootMargin: "-20px 0px -20px 0px" }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [threshold]);
+  }, [threshold, repeat]);
 
   return [ref, isVisible];
 }

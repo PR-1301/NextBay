@@ -14,7 +14,7 @@ function modeForPath(pathname) {
   return "ambient";
 }
 
-class SceneBoundary extends Component {
+export class SceneBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -162,7 +162,7 @@ export function CityProvider({ children }) {
 }
 
 /** Mounts the engine (three.js is code-split and only loaded here). */
-function CityScene({ engineRef, handlers, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError }) {
+export function CityScene({ engineRef, handlers, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError }) {
   const hostRef = useRef(null);
   const latest = useRef(null);
   useLayoutEffect(() => {

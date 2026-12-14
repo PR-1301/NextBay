@@ -4,7 +4,11 @@ export function useCountUp(target, active, duration = 1100) {
   const [value, setValue] = useState(0);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      const resetId = requestAnimationFrame(() => setValue(0));
+      return () => cancelAnimationFrame(resetId);
+    }
+
     let start = null;
     let rafId = null;
 

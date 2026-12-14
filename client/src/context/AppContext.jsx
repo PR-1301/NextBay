@@ -31,6 +31,7 @@ export function AppProvider({ children }) {
   }, [theme]);
 
   const toggleTheme = () => setTheme((v) => (v === "light" ? "dark" : "light"));
+  const [introDone, setIntroDone] = useState(false);
   const [user, setUser] = useState(null); // null until logged in, or { role, unit }
   const [stock, setStock] = useState(INITIAL_STOCK);
   const [loans, setLoans] = useState(INITIAL_LOANS);
@@ -204,6 +205,8 @@ export function AppProvider({ children }) {
         setLang,
         theme,
         toggleTheme,
+        introDone,
+        setIntroDone,
         t,
         user,
         loginAsDemo,

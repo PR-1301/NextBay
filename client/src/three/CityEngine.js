@@ -1338,10 +1338,16 @@ export class CityEngine {
     this.mode = mode;
     const interactive = mode === "interactive";
     this.controls.enabled = interactive;
-    this.controls.autoRotate = mode === "ambient" && !this.reducedMotion;
+    this.controls.autoRotate = (mode === "ambient" || this.forceAutoOrbit) && !this.reducedMotion;
     if (!interactive) this._setHover(null);
     this.renderer.domElement.style.pointerEvents = interactive ? "auto" : "none";
     this.labelLayer.style.display = interactive ? "" : "none";
+  }
+
+  setAutoOrbit(enabled, speed = 0.42) {
+    this.forceAutoOrbit = Boolean(enabled);
+    this.controls.autoRotateSpeed = speed;
+    this.controls.autoRotate = (this.mode === "ambient" || this.forceAutoOrbit) && !this.reducedMotion;
   }
 
   // -------------------------------------------------------------------------
