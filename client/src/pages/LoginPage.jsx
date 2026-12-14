@@ -12,7 +12,7 @@ import { NagpurAuthLayout } from "../components/auth/NagpurAuthLayout";
 import { useApp } from "../context/useApp";
 
 export function LoginPage() {
-  const { lang, t, loginAsDemo } = useApp();
+  const { lang, t, loginAsDemo, loginWithBackend } = useApp();
   const navigate = useNavigate();
   const isHi = lang === "hi";
 
@@ -39,47 +39,14 @@ export function LoginPage() {
     setAuthError("");
     if (Object.keys(errors).length > 0) return;
 
-    const loginEndpoint = import.meta.env.VITE_AUTH_LOGIN_URL;
-    if (!loginEndpoint) {
-      setAuthError(
-        isHi
-          ? "बैकएंड पर यूज़रनेम/पासवर्ड लॉगिन अभी कॉन्फ़िगर नहीं है। ऐप देखने के लिए नीचे Factory Demo या Dealer Demo का उपयोग करें।"
-          : "Username/password authentication is not enabled on the current backend. Use Factory Demo or Dealer Demo below to explore the app."
-      );
-      return;
-    }
-
     setLoading(true);
     try {
-      const res = await fetch(loginEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password, rememberMe }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setAuthError(
-          data.error ||
-            (isHi ? "अमान्य यूज़रनेम या पासवर्ड।" : "Invalid username or password.")
-        );
-        return;
-      }
-      if (data.token && data.unit) {
-        if (rememberMe) {
-          localStorage.setItem("sparelink_token", data.token);
-        }
-        await loginAsDemo(data.unit.unitType || "factory", data.unit);
-        navigate("/app");
-      } else {
-        setAuthError(
-          isHi ? "प्रमाणीकरण प्रतिक्रिया अपूर्ण है।" : "Unexpected authentication response."
-        );
-      }
-    } catch {
+      await loginWithBackend({ username: username.trim(), password, rememberMe });
+      navigate("/app");
+    } catch (err) {
       setAuthError(
-        isHi
-          ? "प्रमाणीकरण सर्वर से कनेक्ट नहीं हो सका।"
-          : "Unable to reach the authentication server."
+        err?.message ||
+          (isHi ? "अमान्य यूज़रनेम या पासवर्ड।" : "Invalid username or password.")
       );
     } finally {
       setLoading(false);

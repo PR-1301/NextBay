@@ -28,3 +28,15 @@ export async function checkDbHealth() {
   const res = await pool.query("SELECT 1 AS ok");
   return res.rows[0]?.ok === 1;
 }
+
+/**
+ * Ensures auth columns exist on pre-existing databases without requiring a manual db:init.
+ */
+export async function ensureAuthSchema() {
+  await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT UNIQUE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
+    UPDATE users SET is_demo = TRUE WHERE username IS NULL AND password_hash IS NULL;
+  `);
+}

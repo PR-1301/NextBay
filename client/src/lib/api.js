@@ -1,36 +1,25 @@
-const TOKEN_KEY = "sparelink-token";
 const API_BASE = (import.meta.env?.VITE_API_URL || "").replace(/\/$/, "");
 
-export function getAuthToken() {
+export function clearLegacyAuthTokens() {
   try {
-    return localStorage.getItem(TOKEN_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-
-export function setAuthToken(token) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem("sparelink-token");
+    localStorage.removeItem("sparelink_token");
   } catch {
     /* storage unavailable */
   }
 }
 
-async function apiFetch(path, { method = "GET", body, headers = {}, token = getAuthToken() } = {}) {
+async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const finalHeaders = { ...headers };
 
-  if (token) {
-    finalHeaders.Authorization = `Bearer ${token}`;
-  }
   if (!isFormData && body !== undefined && !finalHeaders["Content-Type"]) {
     finalHeaders["Content-Type"] = "application/json";
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,
+    credentials: "include",
     headers: finalHeaders,
     body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -86,11 +75,13 @@ export async function compressImageToJpegBase64(file, maxDim = 1600, quality = 0
 }
 
 export const api = {
-  health: () => apiFetch("/health", { token: "" }),
+  health: () => apiFetch("/health"),
 
-  // Auth
-  login: (payload) => apiFetch("/api/auth/login", { method: "POST", body: payload, token: "" }),
-  signup: (payload) => apiFetch("/api/auth/signup", { method: "POST", body: payload, token: "" }),
+  // Auth (HttpOnly cookie session)
+  login: (payload) => apiFetch("/api/auth/login", { method: "POST", body: payload }),
+  signup: (payload) => apiFetch("/api/auth/signup", { method: "POST", body: payload }),
+  demoLogin: (payload) => apiFetch("/api/auth/demo", { method: "POST", body: payload }),
+  logout: () => apiFetch("/api/auth/logout", { method: "POST" }),
   getMe: () => apiFetch("/api/auth/me"),
 
   // Stock
@@ -144,14 +135,14 @@ export const api = {
 };
 
 /**
- * Opens an SSE connection to /api/events?token=... and dispatches named events.
+ * Opens an SSE connection to /api/events using the HttpOnly session cookie.
  * Returns a cleanup function.
  */
-export function connectEvents(token, handlers = {}) {
-  if (!token || typeof EventSource === "undefined") return () => {};
+export function connectEvents(handlers = {}) {
+  if (typeof EventSource === "undefined") return () => {};
 
-  const url = `${API_BASE}/api/events?token=${encodeURIComponent(token)}`;
-  const es = new EventSource(url);
+  const url = `${API_BASE}/api/events`;
+  const es = new EventSource(url, { withCredentials: true });
 
   const eventNames = [
     "connected",

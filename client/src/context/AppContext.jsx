@@ -6,7 +6,7 @@ import {
   INITIAL_STOCK,
 } from "../data/mockData";
 import { translations } from "../data/translations";
-import { api, connectEvents, getAuthToken, setAuthToken } from "../lib/api";
+import { api, clearLegacyAuthTokens, connectEvents } from "../lib/api";
 import { DEFAULT_CLUSTER_ID } from "../lib/geo";
 import { AppContext } from "./useApp";
 
@@ -196,7 +196,7 @@ export function AppProvider({ children }) {
   const [introDone, setIntroDone] = useState(false);
   const [clusterId, setClusterIdState] = useState(DEFAULT_CLUSTER_ID);
   const [authMode, setAuthMode] = useState("demo"); // 'live' | 'demo'
-  const [authBooting, setAuthBooting] = useState(() => Boolean(getAuthToken()));
+  const [authBooting, setAuthBooting] = useState(true);
   const [user, setUser] = useState(null);
   const [stock, setStock] = useState(INITIAL_STOCK);
   const [loans, setLoans] = useState(INITIAL_LOANS);
@@ -232,7 +232,7 @@ export function AppProvider({ children }) {
   }, [activeRequest]);
 
   const refreshTelegramLink = useCallback(async () => {
-    if (!getAuthToken()) return null;
+    if (authMode !== "live") return null;
     try {
       const info = await api.getTelegramLink();
       setTelegramInfo(info);
@@ -240,7 +240,7 @@ export function AppProvider({ children }) {
     } catch {
       return null;
     }
-  }, []);
+  }, [authMode]);
 
   const hydrateLiveData = useCallback(
     async (targetClusterId = DEFAULT_CLUSTER_ID) => {
@@ -299,10 +299,9 @@ export function AppProvider({ children }) {
     []
   );
 
-  // Restore JWT session on boot
+  // Restore HttpOnly cookie session on boot
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) return;
+    clearLegacyAuthTokens();
     let cancelled = false;
     api
       .getMe()
@@ -317,7 +316,6 @@ export function AppProvider({ children }) {
       })
       .catch(() => {
         if (!cancelled) {
-          setAuthToken("");
           setAuthMode("demo");
         }
       })
@@ -331,10 +329,9 @@ export function AppProvider({ children }) {
 
   // Live SSE subscription when authenticated with backend
   useEffect(() => {
-    const token = getAuthToken();
-    if (authMode !== "live" || !token || !user) return undefined;
+    if (authMode !== "live" || !user) return undefined;
 
-    return connectEvents(token, {
+    return connectEvents({
       "alert:incoming": () => {
         api
           .getIncomingAlerts()
@@ -408,9 +405,8 @@ export function AppProvider({ children }) {
     });
   }, [authMode, user, clusterId, hydrateLiveData]);
 
-  const loginWithBackend = async ({ unitId, userId, unitType } = {}) => {
-    const res = await api.login({ unitId, userId, unitType });
-    setAuthToken(res.token);
+  const loginWithBackend = async ({ username, password, rememberMe = true }) => {
+    const res = await api.login({ username, password, rememberMe });
     const nextUser = toClientUser(res);
     const cid = nextUser.unit.clusterId || DEFAULT_CLUSTER_ID;
     setUser(nextUser);
@@ -422,7 +418,6 @@ export function AppProvider({ children }) {
 
   const signupWithBackend = async (payload) => {
     const res = await api.signup(payload);
-    setAuthToken(res.token);
     const nextUser = toClientUser(res);
     const cid = nextUser.unit.clusterId || payload.clusterId || DEFAULT_CLUSTER_ID;
     setUser(nextUser);
@@ -438,19 +433,25 @@ export function AppProvider({ children }) {
     const seed = getClusterSeed(activeCluster);
     const fallbackUnit = customUnit || seed.demoUnits[role] || seed.demoUnits.factory;
 
-    // Try real backend JWT auth first unless custom offline unit was passed
+    // Try real backend demo auth first unless custom offline unit was passed
     if (!customUnit) {
       try {
         const unitIdForCluster = seed.demoUnits[role]?.id;
-        return await loginWithBackend(
+        const res = await api.demoLogin(
           unitIdForCluster ? { unitId: unitIdForCluster } : { unitType: role }
         );
+        const nextUser = toClientUser(res);
+        const cid = nextUser.unit.clusterId || DEFAULT_CLUSTER_ID;
+        setUser(nextUser);
+        setClusterIdState(cid);
+        setAuthMode("live");
+        await hydrateLiveData(cid);
+        return nextUser;
       } catch {
         /* backend unavailable; fall back to local Demo Mode */
       }
     }
 
-    setAuthToken("");
     setAuthMode("demo");
     setClusterUnits(null);
     setRecentActivity([]);
@@ -503,8 +504,13 @@ export function AppProvider({ children }) {
     await loginAsDemo(nextRole, null, clusterId);
   };
 
-  const logout = () => {
-    setAuthToken("");
+  const logout = async () => {
+    clearLegacyAuthTokens();
+    try {
+      await api.logout();
+    } catch {
+      /* ignore network errors on logout */
+    }
     setAuthMode("demo");
     setUser(null);
     setActiveRequest(null);

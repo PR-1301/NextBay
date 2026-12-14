@@ -209,9 +209,9 @@ async function init() {
       );
 
       await client.query(
-        `INSERT INTO users (id, unit_id, name)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO users (id, unit_id, name, is_demo)
+         VALUES ($1, $2, $3, TRUE)
+         ON CONFLICT (id) DO UPDATE SET is_demo = TRUE`,
         [u.userId, u.id, u.contactPerson]
       );
     }

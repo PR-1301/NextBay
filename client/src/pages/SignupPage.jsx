@@ -13,7 +13,7 @@ import { NagpurAuthLayout } from "../components/auth/NagpurAuthLayout";
 import { useApp } from "../context/useApp";
 
 export function SignupPage() {
-  const { lang, t, loginAsDemo } = useApp();
+  const { lang, t, signupWithBackend } = useApp();
   const navigate = useNavigate();
   const isHi = lang === "hi";
 
@@ -65,52 +65,22 @@ export function SignupPage() {
     setSignupError("");
     if (Object.keys(errors).length > 0) return;
 
-    const signupEndpoint = import.meta.env.VITE_AUTH_SIGNUP_URL;
-    if (!signupEndpoint) {
-      setSignupError(
-        isHi
-          ? "बैकएंड पर यूज़रनेम/पासवर्ड पंजीकरण अभी सक्षम नहीं है। आप लॉगिन पेज से Factory Demo या Dealer Demo आज़मा सकते हैं।"
-          : "Username/password account registration is not enabled on the current backend. You can explore the platform via Demo Login on the login page."
-      );
-      return;
-    }
-
     setLoading(true);
     try {
-      const res = await fetch(signupEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          unitType: role,
-          username: username.trim(),
-          password,
-          companyName: unitName.trim(),
-          unitName: unitName.trim(),
-          contactName: contactPerson.trim(),
-          phone: phone.trim(),
-        }),
+      await signupWithBackend({
+        unitType: role,
+        username: username.trim(),
+        password,
+        companyName: unitName.trim(),
+        unitName: unitName.trim(),
+        contactName: contactPerson.trim(),
+        phone: phone.trim(),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setSignupError(
-          data.error ||
-            (isHi ? "खाता बनाने में त्रुटि हुई।" : "Unable to create account.")
-        );
-        return;
-      }
-      if (data.token && data.unit) {
-        await loginAsDemo(data.unit.unitType || role, data.unit);
-        navigate("/app");
-      } else {
-        setSignupError(
-          isHi ? "पंजीकरण प्रतिक्रिया अपूर्ण है।" : "Unexpected registration response."
-        );
-      }
-    } catch {
+      navigate("/app");
+    } catch (err) {
       setSignupError(
-        isHi
-          ? "पंजीकरण सर्वर से कनेक्ट नहीं हो सका।"
-          : "Unable to reach the registration server."
+        err?.message ||
+          (isHi ? "खाता बनाने में त्रुटि हुई।" : "Unable to create account.")
       );
     } finally {
       setLoading(false);

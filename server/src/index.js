@@ -1,7 +1,8 @@
 import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
-import { checkDbHealth } from "./db/pool.js";
+import { checkDbHealth, ensureAuthSchema } from "./db/pool.js";
+import { createRateLimiter, securityHeaders } from "./middleware/security.js";
 import alertsRoutes from "./routes/alerts.js";
 import authRoutes from "./routes/auth.js";
 import eventsRoutes from "./routes/events.js";
@@ -14,11 +15,15 @@ import { startLoanScheduler } from "./services/loanScheduler.js";
 import { startTelegramBot } from "./services/telegramBot.js";
 
 const app = express();
+app.disable("x-powered-by");
+app.use(securityHeaders);
 
 app.use(
   cors({
     origin: env.clientOrigin,
     credentials: true,
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 app.use(express.json({ limit: "5mb" }));
@@ -32,6 +37,10 @@ app.get("/health", async (_req, res) => {
   }
 });
 
+const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/signup", authLimiter);
+app.use("/api/auth/demo", authLimiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/stock", stockRoutes);
 app.use("/api/requests", requestsRoutes);
@@ -53,8 +62,18 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-app.listen(env.port, () => {
-  console.log(`[server] SpareLink API listening on http://localhost:${env.port}`);
-  startTelegramBot();
-  startLoanScheduler();
-});
+async function startServer() {
+  try {
+    await ensureAuthSchema();
+  } catch (err) {
+    console.error("[db] Auth schema migration failed:", err.message);
+  }
+
+  app.listen(env.port, () => {
+    console.log(`[server] SpareLink API listening on http://localhost:${env.port}`);
+    startTelegramBot();
+    startLoanScheduler();
+  });
+}
+
+startServer();
