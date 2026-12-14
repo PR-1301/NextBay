@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useApp } from "../../context/useApp";
-import { MOCK_HOLDERS } from "../../data/mockData";
+import { getClusterSeed } from "../../data/mockData";
 import { fmt, minutesAgo } from "../../lib/format";
 import { useNow } from "../../hooks/useNow";
 import { useCity } from "../city/cityContext";
@@ -14,7 +14,7 @@ const NO_UNITS = [];
 export function useClusterData() {
   const app = useApp();
   const city = useCity();
-  const { t, user, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats } = app;
+  const { t, user, clusterId, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats } = app;
   const d = t.dash;
   const units = city?.units || NO_UNITS;
   const now = useNow();
@@ -123,9 +123,10 @@ export function useClusterData() {
     );
 
     // ---------------- KPIs
+    const clusterHolders = getClusterSeed(clusterId).holders;
     const sharedItems = stock.filter((s) => s.shared).length;
     const wardsCovered = new Set(units.map((u) => u.ward?.id).filter(Boolean)).size;
-    const openHolders = MOCK_HOLDERS.filter((h) => h.isOpen).length;
+    const openHolders = clusterHolders.filter((h) => h.isOpen).length;
     const openLoans = loans.filter((l) => l.status !== "Settled");
     const exposure = openLoans.reduce((s, l) => s + (l.agreedPrice || 0) * (l.quantity || 1), 0);
     const pendingRequests = incomingAlerts.filter((a) => a.status === "pending").length;
@@ -143,7 +144,7 @@ export function useClusterData() {
         unitsOnMap: units.length,
         wardsCovered,
         openHolders,
-        totalHolders: MOCK_HOLDERS.length,
+        totalHolders: clusterHolders.length,
         openLoans: openLoans.length,
         exposure,
         pendingRequests,
@@ -151,5 +152,5 @@ export function useClusterData() {
         lent: loans.filter((l) => l.direction === "lent").length,
       },
     };
-  }, [user, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats, units, d, now]);
+  }, [user, clusterId, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats, units, d, now]);
 }

@@ -9,17 +9,19 @@ import { ActivityPanel, AlertsPanel, LoansPanel, StockHealthPanel } from "../com
 import { useClusterData } from "../components/dashboard/useClusterData";
 import { LiveClock, MiniBars, RingGauge, SectionHeading, StatCard } from "../components/dashboard/widgets";
 import { useApp } from "../context/useApp";
-import { MOCK_HOLDERS } from "../data/mockData";
+import { getClusterSeed } from "../data/mockData";
 import { fmt, plural } from "../lib/format";
-import { GEO_SOURCE, MAP_LAYERS } from "../lib/geo";
+import { MAP_LAYERS } from "../lib/geo";
 
 export function OverviewPage() {
-  const { t, stock, activeRequest, waveState } = useApp();
+  const { t, stock, activeRequest, waveState, clusterId } = useApp();
   const city = useCity();
   const navigate = useNavigate();
   const { isFactory, alerts, activity, kpis } = useClusterData();
   const d = t.dash;
   const [mapLayer, setMapLayer] = useState("network");
+  const clusterGeo = city.clusterGeo;
+  const clusterHolders = getClusterSeed(clusterId).holders;
 
   // Wash the city out as content scrolls over it (drives --ov-scroll for the veil).
   useEffect(() => {
@@ -54,7 +56,7 @@ export function OverviewPage() {
       {/* ------------------------------------------------ STAGE: city is the hero */}
       <section className="stage" aria-labelledby="overview-title">
         <div className="stage__copy">
-          <div className="eyebrow">{d.hero.eyebrow}</div>
+          <div className="eyebrow">{fmt(d.hero.eyebrow, { cluster: clusterGeo.name })}</div>
           <h1 id="overview-title" className="display-1">
             {fmt(d.hero.titleA, { units: kpis.unitsOnMap, wards: kpis.wardsCovered })}
             <span className="hl">{d.hero.titleB}</span>
@@ -161,6 +163,7 @@ export function OverviewPage() {
                 ))}
               </div>
               <WardMap2D
+                clusterId={clusterId}
                 units={city.units}
                 layer={mapLayer}
                 variant="paper"
@@ -172,7 +175,12 @@ export function OverviewPage() {
               <div className="map-panel__foot mono">{d.map.clickHint}</div>
             </div>
             <div className="map-panel__side">
-              <SectionHeading eyebrow={d.map.eyebrow} title={d.map.title} highlight={d.map.titleB} body={d.map.body} />
+              <SectionHeading
+                eyebrow={d.map.eyebrow}
+                title={d.map.title}
+                highlight={d.map.titleB}
+                body={fmt(d.map.body, { cluster: clusterGeo.shortName, authority: clusterGeo.authority })}
+              />
               <h4 className="map-panel__listtitle">{d.map.listTitle}</h4>
               <ul className="loc-list">
                 {city.units.map((u) => (
@@ -189,8 +197,8 @@ export function OverviewPage() {
                 ))}
               </ul>
               <p className="source-note">
-                <a href={GEO_SOURCE.url} target="_blank" rel="noreferrer">
-                  {d.map.source}
+                <a href={clusterGeo.geoSource.url} target="_blank" rel="noreferrer">
+                  {clusterGeo.geoSource.label} · {d.map.source}
                 </a>
               </p>
             </div>
@@ -223,7 +231,7 @@ export function OverviewPage() {
                   {waveEntries.length > 0 && (
                     <ul className="wave-row">
                       {waveEntries.map(([id, st]) => {
-                        const h = MOCK_HOLDERS.find((x) => x.id === id);
+                        const h = clusterHolders.find((x) => x.id === id);
                         return (
                           <li key={id} className={`wave-pill wave-pill--${st}`} title={h?.unitName}>
                             {h?.unitName.split(" ")[0]} · {d.monitor.status[st] || st}
@@ -273,7 +281,7 @@ export function OverviewPage() {
             <div className="blueprint-teaser__copy">
               <div className="eyebrow eyebrow--light">{d.live.eyebrow}</div>
               <h2 className="display-2">
-                {d.live.title} <span className="hl">{d.live.titleB}</span>
+                {clusterGeo.shortName}, <span className="hl">{d.live.titleB}</span>
               </h2>
               <p className="lede">{d.live.body}</p>
               <button type="button" className="btn-pill btn-pill--primary" onClick={() => navigate("/app/monitor")}>
@@ -281,7 +289,7 @@ export function OverviewPage() {
               </button>
             </div>
             <div className="blueprint-teaser__map">
-              <WardMap2D units={city.units} variant="blueprint" decorative showDispatch />
+              <WardMap2D clusterId={clusterId} units={city.units} variant="blueprint" decorative showDispatch />
               <div className="blueprint-teaser__clock">
                 <small className="mono">{d.live.ist}</small>
                 <LiveClock />

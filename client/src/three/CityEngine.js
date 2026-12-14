@@ -11,7 +11,7 @@
  */
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
-import { WARDS, WORLD_BOUNDS, wardAt } from "../lib/geo";
+import { DEFAULT_CLUSTER_ID, getClusterGeo } from "../lib/geo";
 import { detectQuality, forcedQuality } from "../lib/webgl";
 
 // ---------------------------------------------------------------------------
@@ -123,6 +123,8 @@ export class CityEngine {
     this.qualityForced = Boolean(forcedQuality()); // ?city=high|low pins the tier (useful for QA)
     this.reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     this.mode = opts.mode || "interactive";
+    this.clusterId = opts.clusterId || DEFAULT_CLUSTER_ID;
+    this.geo = getClusterGeo(this.clusterId);
     this.layer = "zones";
     this.labelsText = { ward: "Ward", zone: "Zone", ...(opts.labels || {}) };
 
@@ -190,7 +192,7 @@ export class CityEngine {
   _initScene() {
     const scene = new THREE.Scene();
     this.scene = scene;
-    const b = WORLD_BOUNDS;
+    const b = this.geo.worldBounds;
     this.center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, -(b.minY + b.maxY) / 2);
     this.extent = Math.max(b.maxX - b.minX, b.maxY - b.minY);
 
@@ -288,7 +290,7 @@ export class CityEngine {
   _buildWards() {
     this.wardGroup = new THREE.Group();
     this.scene.add(this.wardGroup);
-    WARDS.forEach((w) => {
+    this.geo.wards.forEach((w) => {
       const shape = new THREE.Shape(w.projected.map(([x, y]) => new THREE.Vector2(x, y)));
       const plateGeo = new THREE.ShapeGeometry(shape);
       plateGeo.rotateX(-Math.PI / 2);
@@ -324,7 +326,7 @@ export class CityEngine {
   // -------------------------------------------------------------------------
   _buildCity() {
     const rnd = mulberry32(20261212);
-    const b = WORLD_BOUNDS;
+    const b = this.geo.worldBounds;
     const theta = 0.21; // grid rotation (rad) — keeps the street grid from looking axis-aligned
     const cos = Math.cos(theta);
     const sin = Math.sin(theta);
@@ -350,8 +352,8 @@ export class CityEngine {
     const vLines = makeLines();
     this.grid = { uLines, vLines, uvToXY, theta };
 
-    // network unit wards → industrial character (Bhosari MIDC)
-    const industrialWards = new Set(["w29", "w30", "w33", "w34", "w35", "w36", "w37", "w38"]);
+    // network unit wards → industrial character
+    const industrialWards = this.geo.industrialWards;
 
     // Active cells (inside a real ward)
     const cells = [];
@@ -363,7 +365,7 @@ export class CityEngine {
         const v0 = vLines[j].p + vLines[j].w / 2;
         const v1 = vLines[j + 1].p - vLines[j + 1].w / 2;
         const [x, y] = uvToXY((u0 + u1) / 2, (v0 + v1) / 2);
-        const ward = wardAt(x, y);
+        const ward = this.geo.wardAt(x, y);
         if (!ward) continue;
         const cell = { i, j, u0, u1, v0, v1, ward };
         cells.push(cell);
@@ -658,7 +660,7 @@ export class CityEngine {
 
   // -------------------------------------------------------------------------
   _viaductCurvePoints() {
-    const b = WORLD_BOUNDS;
+    const b = this.geo.worldBounds;
     const W = b.maxX - b.minX;
     const H = b.maxY - b.minY;
     const at = (fx, fy) => new THREE.Vector2(b.minX + fx * W, b.minY + fy * H);
@@ -954,7 +956,7 @@ export class CityEngine {
     this.container.appendChild(layer);
     this.labelLayer = layer;
 
-    this.wardLabels = WARDS.map((w) => {
+    this.wardLabels = this.geo.wards.map((w) => {
       const el = document.createElement("div");
       el.className = "city-label city-label--ward";
       el.style.setProperty("--c", w.zoneColor);
@@ -1084,7 +1086,7 @@ export class CityEngine {
     }
     const p = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, p)) {
-      const ward = wardAt(p.x, -p.z);
+      const ward = this.geo.wardAt(p.x, -p.z);
       if (ward) return { type: "ward", id: ward.id };
     }
     return null;

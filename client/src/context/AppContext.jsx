@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import {
-  DEMO_UNITS,
+  getClusterSeed,
   INITIAL_INCOMING_ALERTS,
   INITIAL_LOANS,
   INITIAL_STOCK,
-  MOCK_HOLDERS,
 } from "../data/mockData";
+import { DEFAULT_CLUSTER_ID } from "../lib/geo";
 import { translations } from "../data/translations";
 import { AppContext } from "./useApp";
 
@@ -32,6 +32,7 @@ export function AppProvider({ children }) {
 
   const toggleTheme = () => setTheme((v) => (v === "light" ? "dark" : "light"));
   const [introDone, setIntroDone] = useState(false);
+  const [clusterId, setClusterIdState] = useState(DEFAULT_CLUSTER_ID);
   const [user, setUser] = useState(null); // null until logged in, or { role, unit }
   const [stock, setStock] = useState(INITIAL_STOCK);
   const [loans, setLoans] = useState(INITIAL_LOANS);
@@ -57,20 +58,42 @@ export function AppProvider({ children }) {
 
   const t = translations[lang];
 
-  const loginAsDemo = (role = "factory", customUnit = null) => {
-    const baseUnit = customUnit || DEMO_UNITS[role];
+  const loginAsDemo = (role = "factory", customUnit = null, targetClusterId = null) => {
+    const activeCluster = customUnit?.clusterId || targetClusterId || clusterId;
+    if (activeCluster !== clusterId) setClusterIdState(activeCluster);
+    const seed = getClusterSeed(activeCluster);
+    const baseUnit = customUnit || seed.demoUnits[role] || seed.demoUnits.factory;
     setUser({
       name: baseUnit.contactPerson,
       phone: baseUnit.phone,
       role: baseUnit.role,
       unit: baseUnit,
+      isCustom: Boolean(customUnit),
     });
+  };
+
+  const setClusterId = (nextClusterId) => {
+    setClusterIdState(nextClusterId);
+    if (user && !user.isCustom) {
+      const seed = getClusterSeed(nextClusterId);
+      const nextUnit = seed.demoUnits[user.role] || seed.demoUnits.factory;
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: nextUnit.contactPerson,
+              phone: nextUnit.phone,
+              unit: nextUnit,
+            }
+          : null
+      );
+    }
   };
 
   const switchRole = () => {
     if (!user) return;
     const nextRole = user.role === "factory" ? "dealer" : "factory";
-    loginAsDemo(nextRole);
+    loginAsDemo(nextRole, null, clusterId);
   };
 
   const logout = () => {
@@ -78,6 +101,7 @@ export function AppProvider({ children }) {
   };
 
   const startLineDown = ({ rawQuery, partKey, quantity, machine }) => {
+    const clusterHolders = getClusterSeed(clusterId).holders;
     const req = {
       id: `req-${Date.now()}`,
       requesterId: user?.unit?.id || null,
@@ -87,7 +111,7 @@ export function AppProvider({ children }) {
       machine,
       startedAt: Date.now(),
       status: "matched",
-      holders: MOCK_HOLDERS,
+      holders: clusterHolders,
     };
     setActiveRequest(req);
     setWaveState({
@@ -126,7 +150,8 @@ export function AppProvider({ children }) {
   };
 
   const simulateHolderYes = (holderId) => {
-    const holder = MOCK_HOLDERS.find((h) => h.id === holderId) || MOCK_HOLDERS[0];
+    const clusterHolders = getClusterSeed(clusterId).holders;
+    const holder = clusterHolders.find((h) => h.id === holderId) || clusterHolders[0];
     setWaveState((prev) => ({
       ...prev,
       statuses: { ...prev.statuses, [holder.id]: "Yes" },
@@ -208,6 +233,8 @@ export function AppProvider({ children }) {
         introDone,
         setIntroDone,
         t,
+        clusterId,
+        setClusterId,
         user,
         loginAsDemo,
         switchRole,

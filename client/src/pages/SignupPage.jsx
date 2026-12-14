@@ -14,6 +14,7 @@ import {
 import { BrandLogo } from "../components/BrandLogo";
 import { LeafletMap } from "../components/LeafletMap";
 import { useApp } from "../context/useApp";
+import { CLUSTER_LIST, CLUSTERS, DEFAULT_CLUSTER_ID } from "../lib/geo";
 
 export function SignupPage() {
   const { lang, setLang, t, loginAsDemo } = useApp();
@@ -23,19 +24,22 @@ export function SignupPage() {
   const [phone, setPhone] = useState("+91 98230 44120");
   const [otp, setOtp] = useState("123456");
   const [role, setRole] = useState("factory");
+  const [signupClusterId, setSignupClusterId] = useState(DEFAULT_CLUSTER_ID);
   const [unitName, setUnitName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
-  const [coords, setCoords] = useState({ lat: 18.6298, lng: 73.8412 });
+  const [coords, setCoords] = useState(CLUSTERS[DEFAULT_CLUSTER_ID].origin);
 
   const handleCompleteSignup = (e) => {
     e.preventDefault();
+    const clusterMeta = CLUSTERS[signupClusterId] || CLUSTERS[DEFAULT_CLUSTER_ID];
     loginAsDemo(role, {
       id: `unit-${Date.now()}`,
       name: unitName || (role === "factory" ? "Factory Unit" : "Industrial Dealer"),
       role,
+      clusterId: clusterMeta.id,
       contactPerson: contactPerson || "Supervisor",
       phone,
-      address: `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • MIDC Cluster`,
+      address: `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • ${clusterMeta.shortName}`,
       lat: coords.lat,
       lng: coords.lng,
       credits: 100,
@@ -340,13 +344,33 @@ export function SignupPage() {
               </div>
 
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "8px", flexWrap: "wrap" }}>
                   <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: "6px" }}>
                     <MapPin size={14} color="#F28C28" /> {t.auth.locationPin}
                   </span>
-                  <span className="font-mono" style={{ fontSize: "0.74rem", color: "var(--brand-accent)" }}>
-                    {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
-                  </span>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    {CLUSTER_LIST.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSignupClusterId(c.id);
+                          setCoords(c.origin);
+                        }}
+                        style={{
+                          padding: "4px 9px",
+                          borderRadius: "8px",
+                          fontSize: "0.72rem",
+                          cursor: "pointer",
+                          background: signupClusterId === c.id ? "rgba(242, 140, 40, 0.2)" : "rgba(255,255,255,0.04)",
+                          border: signupClusterId === c.id ? "1px solid #F28C28" : "1px solid rgba(255,255,255,0.12)",
+                          color: signupClusterId === c.id ? "#fff" : "var(--text-secondary)",
+                        }}
+                      >
+                        {c.shortName}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <LeafletMap
                   center={[coords.lat, coords.lng]}

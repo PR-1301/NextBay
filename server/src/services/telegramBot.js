@@ -66,6 +66,120 @@ export async function sendWaveAlertToHolder({
   });
 }
 
+export async function sendPickupCodeToRequester({
+  chatId,
+  handoverId,
+  pickupCode,
+  partName,
+  quantity,
+  holderUnit,
+}) {
+  if (!env.telegramBotToken || !chatId) return null;
+
+  const text = [
+    `🔐 <b>PICKUP CODE READY</b>`,
+    `<b>Part:</b> ${partName} × ${quantity}`,
+    `<b>Pickup From:</b> ${holderUnit.company_name || holderUnit.name}`,
+    holderUnit.address ? `<b>Address:</b> ${holderUnit.address}` : null,
+    holderUnit.phone ? `<b>Phone:</b> ${holderUnit.phone}` : null,
+    ``,
+    `<b>4-Digit Pickup Code:</b> <code>${pickupCode}</code>`,
+    `<i>Share this code at the holder's gate or verify with</i> <code>/verify ${pickupCode}</code>`,
+    `<b>Handover ID:</b> <code>${handoverId}</code>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return sendTelegramMessage(chatId, text);
+}
+
+export async function sendOfferAcceptedToHolder({
+  chatId,
+  handoverId,
+  partName,
+  quantity,
+  requesterUnit,
+}) {
+  if (!env.telegramBotToken || !chatId) return null;
+
+  const text = [
+    `🤝 <b>OFFER ACCEPTED — RUNNER ON THE WAY</b>`,
+    `<b>Part:</b> ${partName} × ${quantity}`,
+    `<b>Requester:</b> ${requesterUnit.company_name || requesterUnit.name}`,
+    requesterUnit.phone ? `<b>Phone:</b> ${requesterUnit.phone}` : null,
+    ``,
+    `When the runner arrives, ask for their <b>4-digit pickup code</b> and verify it in SpareLink or send:`,
+    `<code>/verify &lt;4-digit-code&gt;</code>`,
+    `<b>Handover ID:</b> <code>${handoverId}</code>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return sendTelegramMessage(chatId, text);
+}
+
+export async function sendHandoverVerifiedNotification({
+  chatId,
+  partName,
+  quantity,
+  otherUnitName,
+  isRequester,
+}) {
+  if (!env.telegramBotToken || !chatId) return null;
+
+  const text = isRequester
+    ? `✅ <b>HANDOVER VERIFIED</b>\n<b>${partName} × ${quantity}</b> picked up from <b>${otherUnitName}</b>.\nOnce fitted, tap <b>Line Running</b> in SpareLink to log downtime saved.`
+    : `✅ <b>HANDOVER VERIFIED</b>\n<b>${partName} × ${quantity}</b> handed over to <b>${otherUnitName}</b>.`;
+
+  return sendTelegramMessage(chatId, text);
+}
+
+export async function sendHandoverCompletedNotification({
+  chatId,
+  partName,
+  downtimeMin,
+  costSaved,
+  isRequester,
+}) {
+  if (!env.telegramBotToken || !chatId) return null;
+
+  const text = isRequester
+    ? `🟢 <b>LINE RUNNING!</b>\n<b>${partName}</b> fitted in <b>${downtimeMin} min</b> (est. ₹${Number(costSaved || 0).toLocaleString("en-IN")} downtime saved).`
+    : `🟢 <b>BREAKDOWN RESOLVED</b>\n<b>${partName}</b> put the requester's line back up in <b>${downtimeMin} min</b>. A loan/settlement record has been logged.`;
+
+  return sendTelegramMessage(chatId, text);
+}
+
+export async function sendLoanReminderToBorrower({
+  chatId,
+  partName,
+  lenderName,
+  status,
+  daysLeft,
+  loanType,
+}) {
+  if (!env.telegramBotToken || !chatId) return null;
+
+  const header =
+    status === "overdue" ? `🔴 <b>OVERDUE PART ${loanType === "sell" ? "PAYMENT" : "RETURN"}</b>` : `🟠 <b>DUE SOON REMINDER</b>`;
+  const timing =
+    daysLeft < 0
+      ? `Overdue by <b>${Math.abs(daysLeft)} day(s)</b>`
+      : daysLeft === 0
+        ? `Due <b>today</b>`
+        : `Due in <b>${daysLeft} day(s)</b>`;
+
+  const text = [
+    header,
+    `<b>Part:</b> ${partName}`,
+    `<b>From:</b> ${lenderName}`,
+    `<b>Status:</b> ${timing}`,
+    `Please mark it returned or settle payment in SpareLink Loans.`,
+  ].join("\n");
+
+  return sendTelegramMessage(chatId, text);
+}
+
 async function linkChatToUnit(chatId, unitId) {
   const { rows } = await query(
     `UPDATE units SET telegram_chat_id = $1 WHERE id = $2 RETURNING id, company_name, name`,
@@ -80,7 +194,7 @@ async function linkChatToUnit(chatId, unitId) {
   const u = rows[0];
   return sendTelegramMessage(
     chatId,
-    `✅ Linked to <b>${u.company_name}</b> (${u.name}, <code>${u.id}</code>).\nYou will now receive urgent Line Down alerts here.\n\nCommands:\n/alerts — open incoming requests\n/status — active line-down status`
+    `✅ Linked to <b>${u.company_name}</b> (${u.name}, <code>${u.id}</code>).\nYou will now receive urgent Line Down alerts &amp; pickup codes here.\n\nCommands:\n/alerts — open incoming requests\n/status — active line-down &amp; handover status\n/verify &lt;code&gt; — verify 4-digit pickup code`
   );
 }
 
@@ -97,6 +211,29 @@ async function handleMessage(msg) {
   if (text.startsWith("/link ")) {
     const unitId = text.slice(6).trim();
     if (unitId) return linkChatToUnit(chatId, unitId);
+  }
+
+  if (text.startsWith("/verify")) {
+    const code = text.slice(7).trim();
+    if (!/^\d{4}$/.test(code)) {
+      return sendTelegramMessage(
+        chatId,
+        `Usage: <code>/verify 1234</code> (enter the 4-digit pickup code from the runner).`
+      );
+    }
+    try {
+      const { verifyActiveHandoverFromTelegram } = await import("./handoverService.js");
+      const res = await verifyActiveHandoverFromTelegram({ chatId, code });
+      if (!res.ok) {
+        return sendTelegramMessage(chatId, `❌ ${res.error}`);
+      }
+      return sendTelegramMessage(
+        chatId,
+        `✅ Pickup code verified for <b>${res.handover.partName}</b>. Handover status is now <b>handed_over</b>.`
+      );
+    } catch (err) {
+      return sendTelegramMessage(chatId, `❌ Verification failed: ${err.message}`);
+    }
   }
 
   if (text === "/alerts") {
@@ -144,16 +281,36 @@ async function handleMessage(msg) {
        LIMIT 5`,
       [unit.id]
     );
-    if (reqs.length === 0) {
+    const { rows: handovers } = await query(
+      `SELECT h.id, h.status, r.raw_query
+       FROM handovers h
+       JOIN requests r ON r.id = h.request_id
+       WHERE h.status IN ('awaiting_pickup', 'handed_over')
+         AND (h.winning_holder_id = $1 OR r.requester_unit_id = $1)
+       ORDER BY h.created_at DESC
+       LIMIT 5`,
+      [unit.id]
+    );
+
+    if (reqs.length === 0 && handovers.length === 0) {
       return sendTelegramMessage(chatId, `All lines running at <b>${unit.company_name}</b>.`);
     }
-    const lines = reqs.map((r) => `• <b>${r.raw_query}</b> (${r.machine_name || "Line"}) — <i>${r.status}</i>`);
-    return sendTelegramMessage(chatId, `<b>Active Requests:</b>\n${lines.join("\n")}`);
+
+    const parts = [];
+    if (reqs.length > 0) {
+      const lines = reqs.map((r) => `• <b>${r.raw_query}</b> (${r.machine_name || "Line"}) — <i>${r.status}</i>`);
+      parts.push(`<b>Active Requests:</b>\n${lines.join("\n")}`);
+    }
+    if (handovers.length > 0) {
+      const hLines = handovers.map((h) => `• <b>${h.raw_query}</b> (<code>${h.id}</code>) — <i>${h.status}</i>`);
+      parts.push(`<b>Active Handovers:</b>\n${hLines.join("\n")}`);
+    }
+    return sendTelegramMessage(chatId, parts.join("\n\n"));
   }
 
   return sendTelegramMessage(
     chatId,
-    `👋 Welcome to <b>SpareLink Bot</b>!\nYour Chat ID is <code>${chatId}</code>.\n\nSend <code>/link &lt;unitId&gt;</code> (for example <code>/link unit-b</code>) to receive urgent part alerts.`
+    `👋 Welcome to <b>SpareLink Bot</b>!\nYour Chat ID is <code>${chatId}</code>.\n\nSend <code>/link &lt;unitId&gt;</code> (for example <code>/link unit-b</code>) to receive urgent part alerts &amp; 4-digit pickup codes.`
   );
 }
 

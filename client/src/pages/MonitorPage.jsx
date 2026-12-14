@@ -6,7 +6,7 @@ import { WardMap2D } from "../components/city/WardMap2D";
 import { useClusterData } from "../components/dashboard/useClusterData";
 import { LiveClock } from "../components/dashboard/widgets";
 import { useApp } from "../context/useApp";
-import { MOCK_HOLDERS } from "../data/mockData";
+import { getClusterSeed } from "../data/mockData";
 import { formatINR } from "../lib/format";
 import { MATCH_COLORS } from "../lib/geo";
 import { useCountUp } from "../hooks/useCountUp";
@@ -38,7 +38,7 @@ function useElapsed(since) {
 }
 
 export function MonitorPage() {
-  const { t, stock, loans, activeRequest, waveState, activeHandover } = useApp();
+  const { t, stock, loans, activeRequest, waveState, activeHandover, clusterId } = useApp();
   const city = useCity();
   const navigate = useNavigate();
   const { activity, kpis } = useClusterData();
@@ -46,6 +46,7 @@ export function MonitorPage() {
   const m = d.monitor;
   const [sel, setSel] = useState(null);
   const elapsed = useElapsed(activeHandover?.status === "line_running" ? null : activeRequest?.startedAt);
+  const clusterHolders = getClusterSeed(clusterId).holders;
 
   const stockMax = Math.max(1, ...stock.map((s) => s.quantity));
   const loanGroups = ["Overdue", "Due soon", "Open", "Settled"].map((st) => ({
@@ -91,9 +92,10 @@ export function MonitorPage() {
               <h2>
                 <MapIcon size={15} /> {m.map}
               </h2>
-              <span className="mono small">PCMC · {d.zone} C / E / F</span>
+              <span className="mono small">{city.clusterGeo.authority} · {d.zone} C / E / F</span>
             </header>
             <WardMap2D
+              clusterId={clusterId}
               units={city.units}
               variant="blueprint"
               showDispatch
@@ -130,7 +132,7 @@ export function MonitorPage() {
               <p className="mon-muted">{m.waveIdle}</p>
             )}
             <ul className="mon-holders">
-              {MOCK_HOLDERS.map((h) => {
+              {clusterHolders.map((h) => {
                 const st = waveState?.statuses?.[h.id] || "idle";
                 return (
                   <li key={h.id} className={`is-${st}`}>
@@ -158,7 +160,7 @@ export function MonitorPage() {
             </header>
             <p className="mon-muted small">{m.holdersSub}</p>
             <div className="score-chart">
-              {MOCK_HOLDERS.map((h) => (
+              {clusterHolders.map((h) => (
                 <div key={h.id} className="score-chart__row">
                   <span className="score-chart__name">{h.unitName.split("—")[0].trim()}</span>
                   <div className="score-chart__bars">

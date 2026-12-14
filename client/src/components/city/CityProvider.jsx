@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useApp } from "../../context/useApp";
-import { buildNetworkUnits, WARDS } from "../../lib/geo";
+import { buildNetworkUnits, getClusterGeo } from "../../lib/geo";
 import { detectQuality, isWebGLAvailable } from "../../lib/webgl";
 import { CityContext } from "./cityContext";
 import { CityTooltip } from "./CityTooltip";
@@ -35,7 +35,7 @@ export class SceneBoundary extends Component {
  * built once and survives navigation between dashboard routes.
  */
 export function CityProvider({ children }) {
-  const { user, waveState, activeRequest, theme, t } = useApp();
+  const { user, waveState, activeRequest, theme, t, clusterId } = useApp();
   const location = useLocation();
   const mode = modeForPath(location.pathname);
 
@@ -48,7 +48,8 @@ export function CityProvider({ children }) {
   const [zoomHint, setZoomHint] = useState(false);
   const hintTimer = useRef(null);
 
-  const units = useMemo(() => buildNetworkUnits(user, waveState), [user, waveState]);
+  const clusterGeo = useMemo(() => getClusterGeo(clusterId), [clusterId]);
+  const units = useMemo(() => buildNetworkUnits(user, waveState, clusterId), [user, waveState, clusterId]);
 
   const setSelection = useCallback((sel, { fly = true } = {}) => {
     setSelectionState(sel);
@@ -93,6 +94,8 @@ export function CityProvider({ children }) {
       value={{
         status,
         stats,
+        clusterId,
+        clusterGeo,
         units,
         hover,
         selection,
@@ -109,8 +112,10 @@ export function CityProvider({ children }) {
         {status !== "unsupported" && status !== "error" && (
           <SceneBoundary onError={() => setStatus("error")}>
             <CityScene
+              key={clusterId}
               engineRef={engineRef}
               handlers={handlers}
+              clusterId={clusterId}
               theme={theme}
               mode={mode}
               units={units}
@@ -135,6 +140,7 @@ export function CityProvider({ children }) {
         {(status === "unsupported" || status === "error") && mode !== "paused" && (
           <div className="city-fallback">
             <WardMap2D
+              clusterId={clusterId}
               units={units}
               variant={theme === "dark" ? "blueprint" : "paper"}
               selectedWardId={selection?.type === "ward" ? selection.id : null}
@@ -154,7 +160,7 @@ export function CityProvider({ children }) {
         <div className="city-stage__veil" />
       </div>
 
-      <CityTooltip hover={mode === "interactive" && status === "ready" ? hover : null} units={units} wards={WARDS} />
+      <CityTooltip hover={mode === "interactive" && status === "ready" ? hover : null} units={units} wards={clusterGeo.wards} />
 
       {children}
     </CityContext.Provider>
@@ -162,11 +168,11 @@ export function CityProvider({ children }) {
 }
 
 /** Mounts the engine (three.js is code-split and only loaded here). */
-export function CityScene({ engineRef, handlers, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError }) {
+export function CityScene({ engineRef, handlers, clusterId, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError }) {
   const hostRef = useRef(null);
   const latest = useRef(null);
   useLayoutEffect(() => {
-    latest.current = { theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError };
+    latest.current = { clusterId, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError };
   });
 
   useEffect(() => {
@@ -177,6 +183,7 @@ export function CityScene({ engineRef, handlers, theme, mode, units, selection, 
         if (disposed || !hostRef.current) return;
         const p = latest.current;
         engine = new CityEngine(hostRef.current, {
+          clusterId: p.clusterId,
           theme: p.theme,
           mode: p.mode,
           quality: detectQuality(),

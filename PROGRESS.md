@@ -5,7 +5,7 @@
 
 ---
 
-## Completed Changes (Phases 1 – 3)
+## Completed Changes (Phases 1 – 5)
 
 ### Phase 1: Backend Foundation, Neon Postgres & Auth
 - **Express 5 Server & Config:**
@@ -37,24 +37,33 @@
   - Created [requests.js](file:///run/media/pr/New%20Volume/junction-/server/src/routes/requests.js): `POST /api/requests`, `GET /api/requests`, `GET /api/requests/:id`, and `POST /api/requests/:id/waves` (with 5-minute Wave 1 → Wave 2 auto-escalation).
   - Created [alerts.js](file:///run/media/pr/New%20Volume/junction-/server/src/routes/alerts.js): `GET /api/alerts/telegram-link`, `GET /api/alerts/incoming`, and `POST /api/alerts/:id/respond`.
 
+### Phase 4: Code-Verified Handover, Loans & Downtime Metrics
+- **Handover & Pickup Code Flow:**
+  - Created [handoverService.js](file:///d:/junction-/server/src/services/handoverService.js) and [handovers.js](file:///d:/junction-/server/src/routes/handovers.js), plus `POST /api/requests/:id/accept` in [requests.js](file:///d:/junction-/server/src/routes/requests.js):
+    - Generates a random 4-digit pickup code, stores its HMAC-SHA256 hash (`pickup_code_hash`), reserves stock in `stock_items`, cancels the active wave timer, and sends the **4-digit pickup code to the requester's Telegram Bot** plus a runner-on-the-way alert to the holder.
+    - `POST /api/handovers/:id/verify` (and `/verify <code>` in [telegramBot.js](file:///d:/junction-/server/src/services/telegramBot.js)): verifies the 4-digit code with a 3-wrong-attempt lock (`429`), transitions `awaiting_pickup → handed_over`, and emits SSE + Telegram updates.
+    - `POST /api/handovers/:id/complete`: records `resolved_at`, computes `downtime_min` and `cost_saved`, transitions to `line_running`, creates the `loans` record, and awards `+25` credits to the supplying unit.
+- **Loans, Reminders & Cluster Metrics:**
+  - Created [loans.js](file:///d:/junction-/server/src/routes/loans.js): `GET /api/loans`, `POST /api/loans/:id/return`, and `POST /api/loans/:id/settle` with stock restoration, `trust_score` adjustments, SSE updates, and Telegram notifications.
+  - Created [loanScheduler.js](file:///d:/junction-/server/src/services/loanScheduler.js): daily sweep flagging `due_soon` (<= 48h) and `overdue` loans, adjusting `trust_score`, and sending Telegram Bot due-date reminders.
+  - Created [metrics.js](file:///d:/junction-/server/src/routes/metrics.js): `GET /api/metrics/cluster` returning aggregated cluster KPIs, unit summary, and recent activity for `OverviewPage.jsx` and `MonitorPage.jsx`.
+  - Extended [schema.sql](file:///d:/junction-/server/src/db/schema.sql) and [init.js](file:///d:/junction-/server/src/db/init.js) with additive Phase 4 handover/loan columns and added unit tests in [phase4.test.js](file:///d:/junction-/server/tests/phase4.test.js).
+
+### Phase 5: Nagpur (MIDC / MIHAN) Cluster & Geo Adaptation
+- **Cluster-Parameterized Geo & 3D City:**
+  - Added Nagpur sector/ward datasets [nagpur-hingna-wards.json](file:///d:/junction-/client/src/data/geo/nagpur-hingna-wards.json) (`midc-nagpur`) and [nagpur-mihan-wards.json](file:///d:/junction-/client/src/data/geo/nagpur-mihan-wards.json) (`mihan-nagpur`), and parameterized [build-wards.mjs](file:///d:/junction-/client/scripts/build-wards.mjs) with `--cluster`.
+  - Refactored [geo.js](file:///d:/junction-/client/src/lib/geo.js) around `getClusterGeo(clusterId)` (`DEFAULT_CLUSTER_ID = "midc-nagpur"`, supporting `midc-nagpur`, `mihan-nagpur`, and `midc-bhosari`) and parameterized [CityEngine.js](file:///d:/junction-/client/src/three/CityEngine.js) by `clusterId` instead of hardcoded Bhosari/Pune wards.
+  - Wired `clusterId` and live cluster switching through [AppContext.jsx](file:///d:/junction-/client/src/context/AppContext.jsx), [CityProvider.jsx](file:///d:/junction-/client/src/components/city/CityProvider.jsx), [WardMap2D.jsx](file:///d:/junction-/client/src/components/city/WardMap2D.jsx), [PublicCityStage.jsx](file:///d:/junction-/client/src/components/city/PublicCityStage.jsx), [LocationPanel.jsx](file:///d:/junction-/client/src/components/dashboard/LocationPanel.jsx), [MapDock.jsx](file:///d:/junction-/client/src/components/dashboard/MapDock.jsx), [OverviewPage.jsx](file:///d:/junction-/client/src/pages/OverviewPage.jsx), and [MonitorPage.jsx](file:///d:/junction-/client/src/pages/MonitorPage.jsx).
+- **Nagpur MIDC / MIHAN Seed Data & UI Defaults:**
+  - Updated [mockData.js](file:///d:/junction-/client/src/data/mockData.js), [LeafletMap.jsx](file:///d:/junction-/client/src/components/LeafletMap.jsx), [SignupPage.jsx](file:///d:/junction-/client/src/pages/SignupPage.jsx), [LineDownPage.jsx](file:///d:/junction-/client/src/pages/LineDownPage.jsx), [dashTranslations.js](file:///d:/junction-/client/src/data/dashTranslations.js), and [translations.js](file:///d:/junction-/client/src/data/translations.js) for Nagpur MIDC Hingna & MIHAN SEZ.
+  - Updated [init.js](file:///d:/junction-/server/src/db/init.js) with Nagpur MIDC Hingna & MIHAN SEZ factory, dealer, and repair-shop seed coordinates and stock.
+
 ---
 
-## Yet To Be Done (Phases 4 – 6 & Hardening)
+## Yet To Be Done (Phase 6 & Hardening)
 
 ### Security / Config Cleanup
 - Set a strong `JWT_SECRET` in `server/.env` before deployment.
-
-### Phase 4: Code-Verified Handover, Loans & Downtime Metrics
-- Create `server/src/routes/handovers.js`:
-  - `POST /api/requests/:id/accept`: generate 4-digit pickup code, store hash, reserve quantity in `stock_items`, and send the pickup code / dispatch confirmation via the **Telegram Bot**.
-  - `POST /api/handovers/:id/verify`: verify pickup code (rate-limited on wrong attempts, plus optional `/verify <code>` in Telegram) to transition `awaiting_pickup → handed_over`.
-  - `POST /api/handovers/:id/complete`: record `resolved_at`, compute `downtime_min` and `cost_saved`, and create the `loans` record.
-- Create `server/src/routes/loans.js` (`GET /api/loans`, `POST /api/loans/:id/return`, `POST /api/loans/:id/settle`) and a daily job to flag `due_soon` / `overdue` loans, send **Telegram Bot** due-date reminders, and update `trust_score`.
-- Add aggregated cluster KPIs endpoint for `OverviewPage.jsx` and `MonitorPage.jsx`.
-
-### Phase 5: Nagpur (MIDC / MIHAN) Cluster & Geo Adaptation
-- Parameterize [geo.js](file:///run/media/pr/New%20Volume/junction-/client/src/lib/geo.js) and [CityEngine.js](file:///run/media/pr/New%20Volume/junction-/client/src/three/CityEngine.js) by `clusterId` instead of hardcoding Bhosari/Pune.
-- Add GeoJSON boundaries and seed coordinates for **MIDC Hingna (Nagpur)** and **MIHAN SEZ (Nagpur)** using [build-wards.mjs](file:///run/media/pr/New%20Volume/junction-/client/scripts/build-wards.mjs).
 
 ### Phase 6: Frontend Integration, Testing & Pilot Rollout
 - Create `client/src/lib/api.js` (HTTP + SSE client) and refactor [AppContext.jsx](file:///run/media/pr/New%20Volume/junction-/client/src/context/AppContext.jsx) and [useClusterData.js](file:///run/media/pr/New%20Volume/junction-/client/src/components/dashboard/useClusterData.js) to use the backend instead of `mockData.js` (including wiring the "Connect Telegram" button and `StockPage.jsx` scan/import modals).

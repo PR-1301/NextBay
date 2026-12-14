@@ -5,8 +5,12 @@ import { checkDbHealth } from "./db/pool.js";
 import alertsRoutes from "./routes/alerts.js";
 import authRoutes from "./routes/auth.js";
 import eventsRoutes from "./routes/events.js";
+import handoversRoutes from "./routes/handovers.js";
+import loansRoutes from "./routes/loans.js";
+import metricsRoutes from "./routes/metrics.js";
 import requestsRoutes from "./routes/requests.js";
 import stockRoutes from "./routes/stock.js";
+import { startLoanScheduler } from "./services/loanScheduler.js";
 import { startTelegramBot } from "./services/telegramBot.js";
 
 const app = express();
@@ -32,6 +36,9 @@ app.use("/api/auth", authRoutes);
 app.use("/api/stock", stockRoutes);
 app.use("/api/requests", requestsRoutes);
 app.use("/api/alerts", alertsRoutes);
+app.use("/api/handovers", handoversRoutes);
+app.use("/api/loans", loansRoutes);
+app.use("/api/metrics", metricsRoutes);
 app.use("/api/events", eventsRoutes);
 
 app.use((_req, res) => {
@@ -49,4 +56,5 @@ app.use((err, _req, res, _next) => {
 app.listen(env.port, () => {
   console.log(`[server] SpareLink API listening on http://localhost:${env.port}`);
   startTelegramBot();
+  startLoanScheduler();
 });

@@ -85,7 +85,7 @@ function AnimatedProgressRow({ label, percent, valueText, color, active, delay =
 }
 
 export function LandingPage() {
-  const { lang, setLang, theme, toggleTheme, introDone, t } = useApp();
+  const { lang, setLang, theme, toggleTheme, introDone, t, clusterId } = useApp();
   const navigate = useNavigate();
 
   const [activeSection, setActiveSection] = useState("workflow");
@@ -766,6 +766,7 @@ export function LandingPage() {
                   </div>
                   <div style={{ borderRadius: "14px", overflow: "hidden", border: "1px solid var(--j-line)" }}>
                     <WardMap2D
+                      clusterId={clusterId}
                       units={EMPTY_UNITS}
                       variant={theme === "dark" ? "blueprint" : "paper"}
                       decorative

@@ -3,11 +3,19 @@ import express from "express";
 import { query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { emitUnitEvent } from "../services/eventBus.js";
+import { acceptRequestOffer } from "../services/handoverService.js";
 import { findMatchesForRequest } from "../services/matcher.js";
 import { sendWaveAlertToHolder } from "../services/telegramBot.js";
 
 const router = express.Router();
 const activeWaveTimers = new Map();
+
+function clearWaveTimer(requestId) {
+  if (activeWaveTimers.has(requestId)) {
+    clearTimeout(activeWaveTimers.get(requestId));
+    activeWaveTimers.delete(requestId);
+  }
+}
 
 router.use(requireAuth);
 
@@ -202,6 +210,26 @@ router.post("/:id/waves", async (req, res, next) => {
     });
 
     return res.status(201).json({ waveNumber, alerts });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/requests/:id/accept — accept an offer, reserve stock, create handover & send pickup code via Telegram
+router.post("/:id/accept", async (req, res, next) => {
+  try {
+    const { alertId, holderUnitId, stockId, quantity, terms } = req.body || {};
+    const result = await acceptRequestOffer({
+      requestId: req.params.id,
+      requesterUnitId: req.auth.unitId,
+      alertId,
+      holderUnitId,
+      stockId,
+      quantity,
+      terms,
+      onAccepted: clearWaveTimer,
+    });
+    return res.status(201).json(result);
   } catch (err) {
     return next(err);
   }

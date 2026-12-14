@@ -62,7 +62,7 @@ export function LineDownPage() {
 
   const handleConfirmPart = (e) => {
     e.preventDefault();
-    startLineDown({
+    const req = startLineDown({
       rawQuery: queryText,
       partKey: {
         category: "Bearing",
@@ -73,6 +73,11 @@ export function LineDownPage() {
       quantity: qty,
       machine,
     });
+    const nextHolders = req?.holders || [];
+    if (nextHolders.length > 0) {
+      setSelectedHolderId(nextHolders[0].id);
+      setCheckedIds(nextHolders.slice(0, 3).map((h) => h.id));
+    }
     setView("matching");
     setTimeout(() => {
       setView("matches");
@@ -478,7 +483,7 @@ export function LineDownPage() {
       <div className="matches-grid" style={{ display: "grid", gap: "20px", alignItems: "start" }}>
         <div>
           <LeafletMap
-            center={[user?.unit?.lat || 18.6298, user?.unit?.lng || 73.8412]}
+            center={[user?.unit?.lat || 21.1102, user?.unit?.lng || 78.9939]}
             zoom={14}
             holders={holders}
             selectedHolderId={selectedHolderId}

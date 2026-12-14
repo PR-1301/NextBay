@@ -82,12 +82,17 @@ CREATE TABLE IF NOT EXISTS handovers (
   id TEXT PRIMARY KEY,
   request_id TEXT NOT NULL UNIQUE REFERENCES requests(id) ON DELETE CASCADE,
   winning_holder_id TEXT NOT NULL REFERENCES units(id) ON DELETE CASCADE,
+  stock_item_id TEXT REFERENCES stock_items(id) ON DELETE SET NULL,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  terms JSONB,
   pickup_code_hash TEXT NOT NULL,
   wrong_attempts INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'awaiting_pickup'
     CHECK (status IN ('awaiting_pickup', 'handed_over', 'line_running')),
   downtime_min INTEGER,
   cost_saved INTEGER,
+  verified_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -96,12 +101,16 @@ CREATE TABLE IF NOT EXISTS loans (
   handover_id TEXT NOT NULL REFERENCES handovers(id) ON DELETE CASCADE,
   lender_unit_id TEXT NOT NULL REFERENCES units(id) ON DELETE CASCADE,
   borrower_unit_id TEXT NOT NULL REFERENCES units(id) ON DELETE CASCADE,
+  part_name TEXT,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
   type TEXT NOT NULL CHECK (type IN ('lend', 'sell')),
   due_date TIMESTAMPTZ,
   agreed_price INTEGER NOT NULL DEFAULT 0,
   lending_fee INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'open'
     CHECK (status IN ('open', 'due_soon', 'overdue', 'settled')),
+  settled_at TIMESTAMPTZ,
+  last_reminded_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
