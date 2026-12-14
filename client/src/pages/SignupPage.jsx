@@ -1,429 +1,352 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   ArrowRight,
   Building2,
   Check,
-  Globe,
-  MapPin,
-  Phone,
-  ShieldCheck,
+  Eye,
+  EyeOff,
+  Loader2,
   Store,
 } from "lucide-react";
-import { BrandLogo } from "../components/BrandLogo";
-import { LeafletMap } from "../components/LeafletMap";
+import { NagpurAuthLayout } from "../components/auth/NagpurAuthLayout";
 import { useApp } from "../context/useApp";
-import { CLUSTER_LIST, CLUSTERS, DEFAULT_CLUSTER_ID } from "../lib/geo";
 
 export function SignupPage() {
-  const { lang, setLang, t, loginAsDemo, signupWithBackend } = useApp();
+  const { lang, t, loginAsDemo } = useApp();
   const navigate = useNavigate();
+  const isHi = lang === "hi";
 
-  const [step, setStep] = useState("phone"); // 'phone' | 'otp' | 'setup'
-  const [phone, setPhone] = useState("+91 98230 44120");
-  const [otp, setOtp] = useState("123456");
   const [role, setRole] = useState("factory");
-  const [signupClusterId, setSignupClusterId] = useState(DEFAULT_CLUSTER_ID);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [unitName, setUnitName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
-  const [coords, setCoords] = useState(CLUSTERS[DEFAULT_CLUSTER_ID].origin);
-  const [submitting, setSubmitting] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [signupError, setSignupError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleCompleteSignup = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitting(true);
-    const clusterMeta = CLUSTERS[signupClusterId] || CLUSTERS[DEFAULT_CLUSTER_ID];
-    const resolvedUnitName = unitName || (role === "factory" ? "Factory Unit" : "Industrial Dealer");
-    const resolvedContact = contactPerson || "Supervisor";
-    const resolvedAddress = `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • ${clusterMeta.shortName}`;
+    if (loading) return;
 
+    const errors = {};
+    if (!username.trim() || username.trim().length < 3) {
+      errors.username = isHi
+        ? "कम से कम 3 अक्षरों का यूज़रनेम दर्ज करें।"
+        : "Username must be at least 3 characters.";
+    }
+    if (!password || password.length < 6) {
+      errors.password = isHi
+        ? "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।"
+        : "Password must be at least 6 characters.";
+    }
+    if (confirmPassword !== password) {
+      errors.confirmPassword = isHi
+        ? "दोनों पासवर्ड मेल नहीं खाते।"
+        : "Passwords do not match.";
+    }
+    if (!unitName.trim()) {
+      errors.unitName = isHi
+        ? "यूनिट / कंपनी का नाम आवश्यक है।"
+        : "Unit or company name is required.";
+    }
+    if (!contactPerson.trim()) {
+      errors.contactPerson = isHi
+        ? "संपर्क व्यक्ति का नाम आवश्यक है।"
+        : "Contact person name is required.";
+    }
+
+    setFieldErrors(errors);
+    setSignupError("");
+    if (Object.keys(errors).length > 0) return;
+
+    const signupEndpoint = import.meta.env.VITE_AUTH_SIGNUP_URL;
+    if (!signupEndpoint) {
+      setSignupError(
+        isHi
+          ? "बैकएंड पर यूज़रनेम/पासवर्ड पंजीकरण अभी सक्षम नहीं है। आप लॉगिन पेज से Factory Demo या Dealer Demo आज़मा सकते हैं।"
+          : "Username/password account registration is not enabled on the current backend. You can explore the platform via Demo Login on the login page."
+      );
+      return;
+    }
+
+    setLoading(true);
     try {
-      await signupWithBackend({
-        companyName: resolvedUnitName,
-        unitName: resolvedUnitName,
-        unitType: role,
-        contactName: resolvedContact,
-        phone,
-        address: resolvedAddress,
-        clusterId: clusterMeta.id,
-        lat: coords.lat,
-        lng: coords.lng,
-        machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
+      const res = await fetch(signupEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unitType: role,
+          username: username.trim(),
+          password,
+          companyName: unitName.trim(),
+          unitName: unitName.trim(),
+          contactName: contactPerson.trim(),
+          phone: phone.trim(),
+        }),
       });
-      navigate("/app");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSignupError(
+          data.error ||
+            (isHi ? "खाता बनाने में त्रुटि हुई।" : "Unable to create account.")
+        );
+        return;
+      }
+      if (data.token && data.unit) {
+        await loginAsDemo(data.unit.unitType || role, data.unit);
+        navigate("/app");
+      } else {
+        setSignupError(
+          isHi ? "पंजीकरण प्रतिक्रिया अपूर्ण है।" : "Unexpected registration response."
+        );
+      }
     } catch {
-      await loginAsDemo(role, {
-        id: `unit-${Date.now()}`,
-        name: resolvedUnitName,
-        role,
-        clusterId: clusterMeta.id,
-        contactPerson: resolvedContact,
-        phone,
-        address: resolvedAddress,
-        lat: coords.lat,
-        lng: coords.lng,
-        credits: 100,
-        trustScore: 80,
-        machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
-      });
-      navigate("/app");
+      setSignupError(
+        isHi
+          ? "पंजीकरण सर्वर से कनेक्ट नहीं हो सका।"
+          : "Unable to reach the registration server."
+      );
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100dvh",
-        background: "var(--bg-dark)",
-        display: "flex",
-        flexDirection: "column",
-        position: "relative",
-        overflowX: "hidden",
-      }}
-    >
-      <div
-        aria-hidden="true"
-        style={{ position: "fixed", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}
-      >
-        <div
-          className="mesh-orb"
-          style={{
-            position: "absolute",
-            top: "-15%",
-            right: "15%",
-            width: "500px",
-            height: "500px",
-            borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(85, 185, 239,0.16) 0%, transparent 70%)",
-            filter: "blur(95px)",
-          }}
-        />
-        <div
-          className="mesh-orb"
-          style={{
-            position: "absolute",
-            bottom: "-15%",
-            left: "10%",
-            width: "520px",
-            height: "520px",
-            borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(242, 140, 40,0.15) 0%, transparent 70%)",
-            filter: "blur(100px)",
-          }}
-        />
-      </div>
+    <NagpurAuthLayout wide mode="signup">
+      <h1 className="sl-auth-heading">
+        {isHi ? "अपना SpareLink खाता बनाएं" : "Create your SpareLink Account"}
+      </h1>
+      <p className="sl-auth-sub">
+        {isHi
+          ? "औद्योगिक नेटवर्क से जुड़ें और नजदीकी फैक्ट्रियों व डीलरों से संपर्क करें।"
+          : "Join the industrial network and connect with nearby factories and dealers."}
+      </p>
 
-      {/* Top Bar */}
-      <div
-        className="container-max"
-        style={{
-          paddingTop: "20px",
-          paddingBottom: "12px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          position: "relative",
-          zIndex: 10,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-          className="btn-secondary"
-          style={{ padding: "8px 14px", borderRadius: "9999px", fontSize: "0.84rem" }}
-        >
-          <ArrowLeft size={15} />
-          <span>{t.auth.back}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setLang(lang === "en" ? "hi" : "en")}
-          className="btn-secondary"
-          style={{ padding: "8px 14px", borderRadius: "9999px", fontSize: "0.84rem" }}
-        >
-          <Globe size={15} />
-          <span>{lang === "en" ? "हिंदी" : "English"}</span>
-        </button>
-      </div>
-
-      {/* Centered Signup Card */}
-      <div
-        className="container-max"
-        style={{
-          flex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          paddingTop: "16px",
-          paddingBottom: "40px",
-          position: "relative",
-          zIndex: 10,
-        }}
-      >
-        <div
-          className="glass-panel"
-          style={{
-            width: "100%",
-            maxWidth: step === "setup" ? "580px" : "450px",
-            borderRadius: "24px",
-            padding: "clamp(22px, 4vw, 34px)",
-            transition: "max-width 0.35s ease",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "22px" }}>
-            <BrandLogo size={42} />
-            <div>
-              <h1 className="font-display" style={{ fontSize: "1.45rem", color: "#fff" }}>
-                {t.auth.signupTitle}
-              </h1>
-              <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-                {t.auth.signupSubtitle}
-              </p>
-            </div>
-          </div>
-
-          {step === "phone" && (
-            <div key="signup-phone" className="step-slide" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.8rem",
-                    fontWeight: 600,
-                    color: "var(--text-secondary)",
-                    marginBottom: "8px",
-                  }}
+      <form onSubmit={handleSubmit} noValidate className="sl-auth-form">
+        {/* Account Type */}
+        <div className="sl-auth-field">
+          <span className="sl-auth-label">
+            {isHi ? "खाता प्रकार" : "Account Type"}
+          </span>
+          <div className="sl-auth-roles">
+            {[
+              {
+                id: "factory",
+                title: t.auth.roleFactory,
+                desc: t.auth.roleFactoryDesc,
+                icon: Building2,
+                color: "#E16F3D",
+              },
+              {
+                id: "dealer",
+                title: t.auth.roleDealer,
+                desc: t.auth.roleDealerDesc,
+                icon: Store,
+                color: "#55B9EF",
+              },
+            ].map((opt) => {
+              const Icon = opt.icon;
+              const active = role === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setRole(opt.id)}
+                  className={`sl-auth-role-btn ${active ? "is-active" : ""}`}
                 >
-                  {t.auth.phoneLabel}
-                </label>
-                <div style={{ position: "relative" }}>
-                  <Phone
-                    size={16}
-                    color="var(--brand-accent)"
-                    style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)" }}
-                  />
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "13px 14px 13px 40px",
-                      borderRadius: "12px",
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      color: "#fff",
-                      fontSize: "1rem",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-              </div>
-
-              <button type="button" onClick={() => setStep("otp")} className="btn-primary" style={{ width: "100%" }}>
-                <span>{t.auth.sendOtp}</span>
-                <ArrowRight size={17} className="btn-arrow" />
-              </button>
-            </div>
-          )}
-
-          {step === "otp" && (
-            <div key="signup-otp" className="step-slide" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <label style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)" }}>
-                    {t.auth.otpLabel}
-                  </label>
-                  <span style={{ fontSize: "0.78rem", color: "var(--brand-accent)" }}>{t.auth.otpHint}</span>
-                </div>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  className="font-mono"
-                  style={{
-                    width: "100%",
-                    padding: "14px",
-                    borderRadius: "12px",
-                    background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(85, 185, 239, 0.35)",
-                    color: "#fff",
-                    fontSize: "1.45rem",
-                    letterSpacing: "0.42em",
-                    textAlign: "center",
-                    outline: "none",
-                  }}
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setStep("setup")}
-                disabled={otp.length < 6}
-                className="btn-primary"
-                style={{ width: "100%" }}
-              >
-                <ShieldCheck size={17} />
-                <span>{t.auth.verifyContinue}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStep("phone")}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  fontSize: "0.84rem",
-                  cursor: "pointer",
-                }}
-              >
-                {t.auth.changeNumber}
-              </button>
-            </div>
-          )}
-
-          {step === "setup" && (
-            <form key="signup-setup" onSubmit={handleCompleteSignup} className="step-slide" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                {[
-                  { id: "factory", title: t.auth.roleFactory, desc: t.auth.roleFactoryDesc, icon: Building2, color: "#F28C28" },
-                  { id: "dealer", title: t.auth.roleDealer, desc: t.auth.roleDealerDesc, icon: Store, color: "#55B9EF" },
-                ].map((opt) => {
-                  const Icon = opt.icon;
-                  const active = role === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setRole(opt.id)}
-                      style={{
-                        textAlign: "left",
-                        padding: "14px",
-                        borderRadius: "14px",
-                        cursor: "pointer",
-                        background: active ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.02)",
-                        border: active ? `1.5px solid ${opt.color}` : "1px solid rgba(255,255,255,0.1)",
-                        color: "#fff",
-                        transition: "all 0.2s ease",
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <Icon size={18} color={opt.color} />
-                        {active && <Check size={15} color={opt.color} />}
-                      </div>
-                      <div style={{ fontWeight: 700, fontSize: "0.9rem", marginBottom: "4px" }}>{opt.title}</div>
-                      <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>{opt.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
-                <div>
-                  <label style={{ display: "block", fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "6px" }}>
-                    {t.auth.unitName}
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g. Bharat Gears — Unit B"
-                    value={unitName}
-                    onChange={(e) => setUnitName(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      borderRadius: "10px",
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      color: "#fff",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "6px" }}>
-                    {t.auth.contactPerson}
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g. Rajesh Kulkarni"
-                    value={contactPerson}
-                    onChange={(e) => setContactPerson(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      borderRadius: "10px",
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      color: "#fff",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "8px", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: "6px" }}>
-                    <MapPin size={14} color="#F28C28" /> {t.auth.locationPin}
-                  </span>
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                    {CLUSTER_LIST.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          setSignupClusterId(c.id);
-                          setCoords(c.origin);
-                        }}
-                        style={{
-                          padding: "4px 9px",
-                          borderRadius: "8px",
-                          fontSize: "0.72rem",
-                          cursor: "pointer",
-                          background: signupClusterId === c.id ? "rgba(242, 140, 40, 0.2)" : "rgba(255,255,255,0.04)",
-                          border: signupClusterId === c.id ? "1px solid #F28C28" : "1px solid rgba(255,255,255,0.12)",
-                          color: signupClusterId === c.id ? "#fff" : "var(--text-secondary)",
-                        }}
-                      >
-                        {c.shortName}
-                      </button>
-                    ))}
+                  <div className="sl-auth-role-top">
+                    <Icon size={16} color={opt.color} />
+                    {active && <Check size={14} color={opt.color} />}
                   </div>
-                </div>
-                <LeafletMap
-                  center={[coords.lat, coords.lng]}
-                  zoom={14}
-                  pickerMode
-                  height="180px"
-                  onPickLocation={(lat, lng) => setCoords({ lat, lng })}
-                />
-              </div>
-
-              <button type="submit" disabled={submitting} className="btn-primary" style={{ width: "100%" }}>
-                <span>{submitting ? "Creating..." : t.auth.completeSetup}</span>
-                <ArrowRight size={17} className="btn-arrow" />
-              </button>
-            </form>
-          )}
-
-          {/* Link to Login */}
-          <div style={{ marginTop: "20px", textAlign: "center", fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-            {t.auth.hasAccount}{" "}
-            <Link
-              to="/login"
-              style={{ color: "var(--brand-accent)", fontWeight: 700, textDecoration: "none" }}
-            >
-              {t.auth.goToLogin}
-            </Link>
+                  <div className="sl-auth-role-title">{opt.title}</div>
+                  <div className="sl-auth-role-desc">{opt.desc}</div>
+                </button>
+              );
+            })}
           </div>
         </div>
+
+        {/* 2-Column Desktop Form Grid:
+            Row 1: Username | Password
+            Row 2: Confirm Password | Unit / Shop Name
+            Row 3: Contact Person | Contact Phone */}
+        <div className="sl-auth-grid-2">
+          <div className="sl-auth-field">
+            <label htmlFor="sl-signup-username" className="sl-auth-label">
+              {isHi ? "यूज़रनेम" : "Username"}
+            </label>
+            <input
+              id="sl-signup-username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (fieldErrors.username) setFieldErrors((p) => ({ ...p, username: "" }));
+              }}
+              placeholder={isHi ? "एक यूज़रनेम चुनें" : "Choose a username"}
+              aria-invalid={Boolean(fieldErrors.username)}
+              className="sl-auth-input"
+            />
+            {fieldErrors.username && (
+              <span className="sl-auth-error">{fieldErrors.username}</span>
+            )}
+          </div>
+
+          <div className="sl-auth-field">
+            <label htmlFor="sl-signup-password" className="sl-auth-label">
+              {isHi ? "पासवर्ड" : "Password"}
+            </label>
+            <div className="sl-auth-input-wrap">
+              <input
+                id="sl-signup-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: "" }));
+                }}
+                placeholder={isHi ? "पासवर्ड दर्ज करें" : "Create password"}
+                aria-invalid={Boolean(fieldErrors.password)}
+                className="sl-auth-input sl-auth-input--with-toggle"
+              />
+              <button
+                type="button"
+                className="sl-auth-pw-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+            {fieldErrors.password && (
+              <span className="sl-auth-error">{fieldErrors.password}</span>
+            )}
+          </div>
+
+          <div className="sl-auth-field">
+            <label htmlFor="sl-signup-confirm" className="sl-auth-label">
+              {isHi ? "पासवर्ड की पुष्टि करें" : "Confirm Password"}
+            </label>
+            <div className="sl-auth-input-wrap">
+              <input
+                id="sl-signup-confirm"
+                type={showConfirm ? "text" : "password"}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (fieldErrors.confirmPassword) {
+                    setFieldErrors((p) => ({ ...p, confirmPassword: "" }));
+                  }
+                }}
+                placeholder={isHi ? "पासवर्ड दोबारा दर्ज करें" : "Repeat password"}
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                className="sl-auth-input sl-auth-input--with-toggle"
+              />
+              <button
+                type="button"
+                className="sl-auth-pw-toggle"
+                onClick={() => setShowConfirm((v) => !v)}
+                aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+              >
+                {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+            {fieldErrors.confirmPassword && (
+              <span className="sl-auth-error">{fieldErrors.confirmPassword}</span>
+            )}
+          </div>
+
+          <div className="sl-auth-field">
+            <label htmlFor="sl-signup-unit" className="sl-auth-label">
+              {t.auth.unitName}
+            </label>
+            <input
+              id="sl-signup-unit"
+              type="text"
+              value={unitName}
+              onChange={(e) => {
+                setUnitName(e.target.value);
+                if (fieldErrors.unitName) setFieldErrors((p) => ({ ...p, unitName: "" }));
+              }}
+              placeholder="e.g. Bharat Gears — Unit B"
+              aria-invalid={Boolean(fieldErrors.unitName)}
+              className="sl-auth-input"
+            />
+            {fieldErrors.unitName && (
+              <span className="sl-auth-error">{fieldErrors.unitName}</span>
+            )}
+          </div>
+
+          <div className="sl-auth-field">
+            <label htmlFor="sl-signup-contact" className="sl-auth-label">
+              {t.auth.contactPerson}
+            </label>
+            <input
+              id="sl-signup-contact"
+              type="text"
+              value={contactPerson}
+              onChange={(e) => {
+                setContactPerson(e.target.value);
+                if (fieldErrors.contactPerson) {
+                  setFieldErrors((p) => ({ ...p, contactPerson: "" }));
+                }
+              }}
+              placeholder="e.g. Rajesh Kulkarni"
+              aria-invalid={Boolean(fieldErrors.contactPerson)}
+              className="sl-auth-input"
+            />
+            {fieldErrors.contactPerson && (
+              <span className="sl-auth-error">{fieldErrors.contactPerson}</span>
+            )}
+          </div>
+
+          <div className="sl-auth-field">
+            <label htmlFor="sl-signup-phone" className="sl-auth-label">
+              {isHi ? "संपर्क फ़ोन (वैकल्पिक)" : "Contact Phone (Optional)"}
+            </label>
+            <input
+              id="sl-signup-phone"
+              type="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98230 44120"
+              className="sl-auth-input"
+            />
+          </div>
+        </div>
+
+        {signupError && (
+          <div className="sl-auth-banner-error" role="alert">
+            {signupError}
+          </div>
+        )}
+
+        <button type="submit" disabled={loading} className="sl-auth-submit">
+          {loading ? (
+            <Loader2 size={16} className="spin-precision" />
+          ) : (
+            <ArrowRight size={16} />
+          )}
+          <span>{isHi ? "खाता बनाएं" : "CREATE ACCOUNT"}</span>
+        </button>
+      </form>
+
+      <div className="sl-auth-footer">
+        {isHi ? "पहले से खाता है?" : "Already have an account?"}{" "}
+        <Link to="/login" className="sl-auth-link">
+          {isHi ? "लॉग इन करें" : "Log in."}
+        </Link>
       </div>
-    </div>
+    </NagpurAuthLayout>
   );
 }
