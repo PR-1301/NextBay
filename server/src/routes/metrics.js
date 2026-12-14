@@ -18,6 +18,7 @@ router.get("/cluster", async (req, res, next) => {
       handoverStatsRes,
       myUnitRes,
       activityRes,
+      unitsListRes,
     ] = await Promise.all([
       query(
         `SELECT
@@ -78,6 +79,13 @@ router.get("/cluster", async (req, res, next) => {
          LIMIT 12`,
         unitParams
       ),
+      query(
+        `SELECT u.id, u.company_name, u.name, u.unit_type, u.cluster_id, u.lat, u.lng, u.address, u.trust_score
+         FROM units u
+         ${unitClusterWhere}
+         ORDER BY u.created_at ASC`,
+        unitParams
+      ),
     ]);
 
     const uStats = unitStatsRes.rows[0];
@@ -100,6 +108,17 @@ router.get("/cluster", async (req, res, next) => {
         clusterFillRate,
       },
       unitSummary: myUnitRes.rows[0] || null,
+      units: unitsListRes.rows.map((u) => ({
+        id: u.id,
+        companyName: u.company_name,
+        name: u.name,
+        unitType: u.unit_type,
+        clusterId: u.cluster_id,
+        lat: u.lat,
+        lng: u.lng,
+        address: u.address,
+        trustScore: u.trust_score,
+      })),
       recentActivity: activityRes.rows.map((row) => ({
         id: row.id,
         partQuery: row.raw_query,

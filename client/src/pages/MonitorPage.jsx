@@ -46,7 +46,9 @@ export function MonitorPage() {
   const m = d.monitor;
   const [sel, setSel] = useState(null);
   const elapsed = useElapsed(activeHandover?.status === "line_running" ? null : activeRequest?.startedAt);
-  const clusterHolders = getClusterSeed(clusterId).holders;
+  const clusterHolders = activeRequest?.holders?.length
+    ? activeRequest.holders
+    : getClusterSeed(clusterId).holders;
 
   const stockMax = Math.max(1, ...stock.map((s) => s.quantity));
   const loanGroups = ["Overdue", "Due soon", "Open", "Settled"].map((st) => ({

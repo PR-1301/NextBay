@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Camera,
   Check,
+  FileSpreadsheet,
   Mic,
   Minus,
   Plus,
@@ -14,51 +15,72 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { SAMPLE_SCAN_ROWS } from "../data/mockData";
+import { api, compressImageToJpegBase64 } from "../lib/api";
+
+function mapApiRowToReview(row, idx) {
+  const code = row.partKey?.code || "";
+  const confidence = typeof row.confidence === "number" ? row.confidence : 0.85;
+  return {
+    id: `imp-${Date.now()}-${idx}`,
+    rawText: row.rawText,
+    cleanedName: row.cleanedName || row.rawText,
+    correctedCode: code,
+    partKey: row.partKey || {
+      category: "General",
+      code,
+      dimensions: "",
+      variant: "",
+      brand: "Generic",
+    },
+    quantity: Number(row.quantity) || 1,
+    unit: row.unit || "pcs",
+    confidence,
+    doubtful: confidence < 0.8,
+    suggestions: code ? [code] : [],
+    resolved: confidence >= 0.8,
+  };
+}
 
 export function StockPage() {
-  const { stock, setStock, t } = useApp();
+  const {
+    stock,
+    authMode,
+    toggleShareAllStock,
+    toggleStockItemShare,
+    adjustStockQty,
+    addStockItems,
+    t,
+  } = useApp();
   const [query, setQuery] = useState("");
   const [listening, setListening] = useState(false);
 
-  // Scan Register Modal state
+  // Scan Register / Spreadsheet Import Modal state
   const [scanOpen, setScanOpen] = useState(false);
   const [scanStep, setScanStep] = useState("upload"); // 'upload' | 'scanning' | 'review'
   const [scanRows, setScanRows] = useState(SAMPLE_SCAN_ROWS);
+  const [scanError, setScanError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
   const filteredStock = stock.filter(
     (item) =>
       item.cleanedName.toLowerCase().includes(query.toLowerCase()) ||
       item.rawText.toLowerCase().includes(query.toLowerCase()) ||
-      item.partKey.code.toLowerCase().includes(query.toLowerCase())
+      (item.partKey?.code || "").toLowerCase().includes(query.toLowerCase())
   );
 
   const allShared = stock.length > 0 && stock.every((s) => s.shared);
 
   const toggleShareAll = () => {
-    const next = !allShared;
-    setStock((prev) => prev.map((item) => ({ ...item, shared: next })));
+    toggleShareAllStock(!allShared);
   };
 
   const toggleItemShare = (id) => {
-    setStock((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, shared: !item.shared } : item))
-    );
+    toggleStockItemShare(id);
   };
 
   const adjustQty = (id, delta) => {
-    setStock((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              quantity: Math.max(0, item.quantity + delta),
-              lastUpdated: "Just now",
-              daysAgo: 0,
-            }
-          : item
-      )
-    );
+    adjustStockQty(id, delta);
   };
 
   const triggerVoiceSearch = () => {
@@ -70,11 +92,69 @@ export function StockPage() {
   };
 
   const startSimulatedScan = () => {
+    setScanError("");
     setScanStep("scanning");
     setScanRows(SAMPLE_SCAN_ROWS.map((r) => ({ ...r })));
     setTimeout(() => {
       setScanStep("review");
-    }, 1500);
+    }, 1100);
+  };
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (authMode !== "live") {
+      startSimulatedScan();
+      return;
+    }
+
+    setScanError("");
+    setScanStep("scanning");
+    try {
+      const compressed = await compressImageToJpegBase64(file, 1600, 0.84);
+      const res = await api.scanStock(compressed);
+      const rows = (res.rows || []).map(mapApiRowToReview);
+      if (rows.length === 0) {
+        setScanError("No readable part rows detected in this photo. Try a clearer photo or use the sample.");
+        setScanStep("upload");
+        return;
+      }
+      setScanRows(rows);
+      setScanStep("review");
+    } catch (err) {
+      setScanError(err.message || "Photo OCR failed. Please retry or use sample.");
+      setScanStep("upload");
+    }
+  };
+
+  const handleSpreadsheetUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setScanError("");
+    setScanOpen(true);
+    if (authMode !== "live") {
+      startSimulatedScan();
+      return;
+    }
+
+    setScanStep("scanning");
+    try {
+      const res = await api.importStockFile(file);
+      const rows = (res.rows || []).map(mapApiRowToReview);
+      if (rows.length === 0) {
+        setScanError("Spreadsheet had no valid part rows.");
+        setScanStep("upload");
+        return;
+      }
+      setScanRows(rows);
+      setScanStep("review");
+    } catch (err) {
+      setScanError(err.message || "Spreadsheet import failed.");
+      setScanStep("upload");
+    }
   };
 
   const applyOneTapFix = (rowId, value) => {
@@ -87,6 +167,7 @@ export function StockPage() {
         return {
           ...r,
           correctedCode: value,
+          partKey: r.partKey ? { ...r.partKey, code: value } : r.partKey,
           cleanedName: r.cleanedName.replace(r.correctedCode, value),
           doubtful: false,
           resolved: true,
@@ -95,33 +176,37 @@ export function StockPage() {
     );
   };
 
-  const saveScannedRows = () => {
-    const newItems = scanRows.map((row, idx) => ({
-      id: `stk-scan-${Date.now()}-${idx}`,
-      rawText: row.rawText,
-      cleanedName: row.cleanedName,
-      partKey: {
-        category: row.correctedCode.startsWith("B-")
-          ? "V-Belt"
-          : row.correctedCode.includes("×")
-            ? "Oil Seal"
-            : row.correctedCode.startsWith("LC")
-              ? "Contactor"
-              : "Bearing",
-        code: row.correctedCode,
-        dimensions: "Standard",
-        variant: "Standard",
-        brand: "Generic",
-      },
-      quantity: row.quantity,
-      unit: row.unit,
-      lastUpdated: "Just now",
-      daysAgo: 0,
-      shared: false, // Starts private by default
-    }));
-    setStock((prev) => [...newItems, ...prev]);
-    setScanOpen(false);
-    setScanStep("upload");
+  const saveScannedRows = async () => {
+    setSaving(true);
+    try {
+      const payloadItems = scanRows.map((row) => ({
+        rawText: row.rawText,
+        cleanedName: row.cleanedName,
+        partKey: row.partKey || {
+          category: row.correctedCode.startsWith("B-")
+            ? "V-Belt"
+            : row.correctedCode.includes("×")
+              ? "Oil Seal"
+              : row.correctedCode.startsWith("LC")
+                ? "Contactor"
+                : "Bearing",
+          code: row.correctedCode,
+          dimensions: "Standard",
+          variant: "Standard",
+          brand: "Generic",
+        },
+        quantity: row.quantity,
+        unit: row.unit,
+        shared: false,
+      }));
+      await addStockItems(payloadItems);
+      setScanOpen(false);
+      setScanStep("upload");
+    } catch (err) {
+      setScanError(err.message || "Failed to save items");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -150,9 +235,15 @@ export function StockPage() {
             <Share2 size={16} color={allShared ? "#51BD83" : "currentColor"} />
             <span>{allShared ? t.stock.unshareAll : t.stock.shareAll}</span>
           </button>
+          <label className="btn-secondary" style={{ cursor: "pointer" }}>
+            <FileSpreadsheet size={16} color="#55B9EF" />
+            <span>Import CSV / Excel</span>
+            <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
+          </label>
           <button
             type="button"
             onClick={() => {
+              setScanError("");
               setScanStep("upload");
               setScanOpen(true);
             }}
@@ -367,6 +458,22 @@ export function StockPage() {
               </button>
             </div>
 
+            {scanError && (
+              <div
+                style={{
+                  marginBottom: "14px",
+                  padding: "10px 14px",
+                  borderRadius: "12px",
+                  background: "rgba(239, 90, 90, 0.14)",
+                  border: "1px solid rgba(239, 90, 90, 0.4)",
+                  color: "#fca5a5",
+                  fontSize: "0.84rem",
+                }}
+              >
+                {scanError}
+              </div>
+            )}
+
             {scanStep === "upload" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div
@@ -389,7 +496,12 @@ export function StockPage() {
                     <label className="btn-secondary" style={{ cursor: "pointer" }}>
                       <Camera size={16} />
                       <span>{t.stock.choosePhoto}</span>
-                      <input type="file" accept="image/*" hidden onChange={startSimulatedScan} />
+                      <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+                    </label>
+                    <label className="btn-secondary" style={{ cursor: "pointer" }}>
+                      <FileSpreadsheet size={16} />
+                      <span>Choose CSV / Excel</span>
+                      <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
                     </label>
                     <button type="button" onClick={startSimulatedScan} className="btn-primary">
                       <span>{t.stock.useSample}</span>
@@ -540,9 +652,9 @@ export function StockPage() {
                   <button type="button" onClick={() => setScanOpen(false)} className="btn-secondary">
                     {t.stock.cancel}
                   </button>
-                  <button type="button" onClick={saveScannedRows} className="btn-primary">
+                  <button type="button" onClick={saveScannedRows} disabled={saving} className="btn-primary">
                     <Check size={16} />
-                    <span>{t.stock.saveStock}</span>
+                    <span>{saving ? "Saving..." : t.stock.saveStock}</span>
                   </button>
                 </div>
               </div>

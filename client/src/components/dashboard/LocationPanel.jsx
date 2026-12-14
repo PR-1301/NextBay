@@ -57,12 +57,14 @@ function HolderFacts({ h, d, status }) {
 }
 
 export function LocationPanel() {
-  const { t } = useApp();
+  const { t, activeRequest } = useApp();
   const d = t.dash;
   const city = useCity();
   const { selection, setSelection, units, clusterId, clusterGeo } = city;
   const wards = clusterGeo?.wards || [];
-  const holders = getClusterSeed(clusterId).holders;
+  const holders = activeRequest?.holders?.length
+    ? activeRequest.holders
+    : getClusterSeed(clusterId).holders;
 
   // --- unit selected
   if (selection?.type === "unit") {

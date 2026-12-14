@@ -3,31 +3,20 @@ import { Check, Clock, MapPin, Radio, X } from "lucide-react";
 import { useApp } from "../context/useApp";
 
 export function DealerRequestsPage() {
-  const { incomingAlerts, setIncomingAlerts, t } = useApp();
+  const { incomingAlerts, respondAlert, t } = useApp();
   const [replyingId, setReplyingId] = useState(null);
   const [mode, setMode] = useState("sell");
   const [price, setPrice] = useState(520);
   const [returnDays, setReturnDays] = useState(7);
 
-  const handleConfirmReply = (id, replyType) => {
-    setIncomingAlerts((prev) =>
-      prev.map((a) =>
-        a.id === id
-          ? {
-              ...a,
-              status: replyType,
-              offeredTerms:
-                replyType === "yes"
-                  ? mode === "sell"
-                    ? `₹${price}`
-                    : `${returnDays}d`
-                  : replyType === "partial"
-                    ? t.dealer.partialBtn
-                    : t.dealer.noBtn,
-            }
-          : a
-      )
-    );
+  const handleConfirmReply = async (id, replyType) => {
+    const termsObj =
+      replyType === "yes"
+        ? mode === "sell"
+          ? { type: "sell", price }
+          : { type: "lend", returnDays }
+        : null;
+    await respondAlert(id, replyType, termsObj);
     setReplyingId(null);
   };
 

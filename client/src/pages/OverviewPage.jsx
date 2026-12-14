@@ -21,7 +21,9 @@ export function OverviewPage() {
   const d = t.dash;
   const [mapLayer, setMapLayer] = useState("network");
   const clusterGeo = city.clusterGeo;
-  const clusterHolders = getClusterSeed(clusterId).holders;
+  const clusterHolders = activeRequest?.holders?.length
+    ? activeRequest.holders
+    : getClusterSeed(clusterId).holders;
 
   // Wash the city out as content scrolls over it (drives --ov-scroll for the veil).
   useEffect(() => {

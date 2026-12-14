@@ -163,7 +163,7 @@ export function getClusterGeo(clusterId = DEFAULT_CLUSTER_ID) {
     cfg.industrialWards || wards.filter((w) => w.industrial).map((w) => w.id)
   );
 
-  const buildUnitsForCluster = (user, waveState) => {
+  const buildUnitsForCluster = (user, waveState, liveUnits = null, liveHolders = null) => {
     const seed = getClusterSeed(resolvedId);
     const list = [];
     const seen = new Map();
@@ -172,8 +172,11 @@ export function getClusterGeo(clusterId = DEFAULT_CLUSTER_ID) {
       const key = `${Number(u.lat).toFixed(4)},${Number(u.lng).toFixed(4)}`;
       if (seen.has(key)) {
         const existing = seen.get(key);
-        existing.aliases.push(u.name);
+        if (!existing.aliases.includes(u.name) && existing.name !== u.name) {
+          existing.aliases.push(u.name);
+        }
         if (u.holder && !existing.holder) existing.holder = u.holder;
+        if (u.waveStatus && !existing.waveStatus) existing.waveStatus = u.waveStatus;
         return;
       }
       const [x, y] = projectCoords(u.lng, u.lat);
@@ -197,21 +200,8 @@ export function getClusterGeo(clusterId = DEFAULT_CLUSTER_ID) {
       });
     }
 
-    Object.values(seed.demoUnits).forEach((u) => {
-      if (self && u.id === self.id) return;
-      push({
-        id: u.id,
-        name: u.name,
-        kind: u.role === "dealer" ? "dealer" : "factory",
-        role: u.role,
-        lat: u.lat,
-        lng: u.lng,
-        address: u.address,
-        color: u.role === "dealer" ? MATCH_COLORS.dealer : MATCH_COLORS.Equivalent,
-      });
-    });
-
-    seed.holders.forEach((h) => {
+    const holdersToPlot = Array.isArray(liveHolders) && liveHolders.length > 0 ? liveHolders : seed.holders;
+    holdersToPlot.forEach((h) => {
       push({
         id: h.id,
         name: h.unitName,
@@ -225,6 +215,39 @@ export function getClusterGeo(clusterId = DEFAULT_CLUSTER_ID) {
         color: h.isOpen ? MATCH_COLORS[h.matchType] || MATCH_COLORS.Equivalent : MATCH_COLORS.closed,
       });
     });
+
+    if (Array.isArray(liveUnits) && liveUnits.length > 0) {
+      liveUnits
+        .filter((u) => !u.clusterId || u.clusterId === resolvedId)
+        .forEach((u) => {
+          if (self && u.id === self.id) return;
+          const r = u.unitType === "dealer" ? "dealer" : "factory";
+          push({
+            id: u.id,
+            name: u.name || u.companyName,
+            kind: r === "dealer" ? "dealer" : "factory",
+            role: r,
+            lat: u.lat,
+            lng: u.lng,
+            address: u.address,
+            color: r === "dealer" ? MATCH_COLORS.dealer : MATCH_COLORS.Equivalent,
+          });
+        });
+    } else {
+      Object.values(seed.demoUnits).forEach((u) => {
+        if (self && u.id === self.id) return;
+        push({
+          id: u.id,
+          name: u.name,
+          kind: u.role === "dealer" ? "dealer" : "factory",
+          role: u.role,
+          lat: u.lat,
+          lng: u.lng,
+          address: u.address,
+          color: u.role === "dealer" ? MATCH_COLORS.dealer : MATCH_COLORS.Equivalent,
+        });
+      });
+    }
 
     return list;
   };
@@ -269,8 +292,14 @@ export function wardForLngLat(lng, lat, clusterId = DEFAULT_CLUSTER_ID) {
   return getClusterGeo(clusterId).wardForLngLat(lng, lat);
 }
 
-export function buildNetworkUnits(user, waveState, clusterId = DEFAULT_CLUSTER_ID) {
-  return getClusterGeo(clusterId).buildNetworkUnits(user, waveState);
+export function buildNetworkUnits(
+  user,
+  waveState,
+  clusterId = DEFAULT_CLUSTER_ID,
+  liveUnits = null,
+  liveHolders = null
+) {
+  return getClusterGeo(clusterId).buildNetworkUnits(user, waveState, liveUnits, liveHolders);
 }
 
 /** Network units grouped by ward id. */

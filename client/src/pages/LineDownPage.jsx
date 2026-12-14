@@ -18,6 +18,7 @@ import { useApp } from "../context/useApp";
 export function LineDownPage() {
   const {
     user,
+    authMode,
     t,
     stock,
     activeRequest,
@@ -38,13 +39,14 @@ export function LineDownPage() {
   const [checkedIds, setCheckedIds] = useState(["h-1", "h-2", "h-3"]);
   const [countdown, setCountdown] = useState(298);
 
-  // Check if unit already has matching part in own stock
-  const ownStockMatch = stock.find(
-    (s) =>
-      s.quantity > 0 &&
-      (s.cleanedName.toLowerCase().includes(queryText.toLowerCase().split(" ")[0]) ||
-        s.partKey.code.toLowerCase().includes(queryText.toLowerCase().split(" ")[0]))
-  );
+  const ownStockMatch =
+    activeRequest?.ownStockMatch ||
+    stock.find(
+      (s) =>
+        s.quantity > 0 &&
+        (s.cleanedName.toLowerCase().includes(queryText.toLowerCase().split(" ")[0]) ||
+          (s.partKey?.code || "").toLowerCase().includes(queryText.toLowerCase().split(" ")[0]))
+    );
 
   useEffect(() => {
     if (!waveState.active || waveState.winningHolder) return;
@@ -60,32 +62,28 @@ export function LineDownPage() {
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   };
 
-  const handleConfirmPart = (e) => {
+  const handleConfirmPart = async (e) => {
     e.preventDefault();
-    const req = startLineDown({
-      rawQuery: queryText,
-      partKey: {
-        category: "Bearing",
-        code: "6205",
-        dimensions: "25 × 52 × 15 mm",
-        variant: "2RS",
-      },
-      quantity: qty,
-      machine,
-    });
-    const nextHolders = req?.holders || [];
-    if (nextHolders.length > 0) {
-      setSelectedHolderId(nextHolders[0].id);
-      setCheckedIds(nextHolders.slice(0, 3).map((h) => h.id));
-    }
     setView("matching");
-    setTimeout(() => {
+    try {
+      const req = await startLineDown({
+        rawQuery: queryText,
+        quantity: qty,
+        machine,
+      });
+      const nextHolders = req?.holders || [];
+      if (nextHolders.length > 0) {
+        setSelectedHolderId(nextHolders[0].id);
+        setCheckedIds(nextHolders.slice(0, 3).map((h) => h.id));
+      }
       setView("matches");
-    }, 850);
+    } catch {
+      setView("describe");
+    }
   };
 
-  const handleAcceptWinner = (holder) => {
-    acceptOffer(holder);
+  const handleAcceptWinner = async (holder) => {
+    await acceptOffer(holder);
     navigate("/app/handover");
   };
 
@@ -520,10 +518,10 @@ export function LineDownPage() {
                   )}
                 </div>
 
-                {!waveState.winningHolder && (
+                {!waveState.winningHolder && authMode === "demo" && (
                   <button
                     type="button"
-                    onClick={() => simulateHolderYes("h-1")}
+                    onClick={() => simulateHolderYes(selectedHolderId || holders[0]?.id)}
                     className="btn-secondary"
                     style={{ width: "100%", borderColor: "rgba(85, 185, 239,0.4)", color: "var(--brand-accent)" }}
                   >

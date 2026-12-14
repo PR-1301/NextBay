@@ -5,7 +5,7 @@
 
 ---
 
-## Completed Changes (Phases 1 – 5)
+## Completed Changes (Phases 1 – 6)
 
 ### Phase 1: Backend Foundation, Neon Postgres & Auth
 - **Express 5 Server & Config:**
@@ -58,14 +58,23 @@
   - Updated [mockData.js](file:///d:/junction-/client/src/data/mockData.js), [LeafletMap.jsx](file:///d:/junction-/client/src/components/LeafletMap.jsx), [SignupPage.jsx](file:///d:/junction-/client/src/pages/SignupPage.jsx), [LineDownPage.jsx](file:///d:/junction-/client/src/pages/LineDownPage.jsx), [dashTranslations.js](file:///d:/junction-/client/src/data/dashTranslations.js), and [translations.js](file:///d:/junction-/client/src/data/translations.js) for Nagpur MIDC Hingna & MIHAN SEZ.
   - Updated [init.js](file:///d:/junction-/server/src/db/init.js) with Nagpur MIDC Hingna & MIHAN SEZ factory, dealer, and repair-shop seed coordinates and stock.
 
+### Phase 6: Frontend Integration & Automated Verification
+- **API, SSE & Photo Compression Client:**
+  - Added `/api` and `/health` dev proxy in [vite.config.js](file:///d:/junction-/client/vite.config.js).
+  - Created [api.js](file:///d:/junction-/client/src/lib/api.js) with JWT persistence, HTTP wrappers for all backend endpoints, `connectEvents` SSE subscription (`/api/events?token=...`), and client-side JPEG photo resizing/compression (`compressImageToJpegBase64` up to 1600px).
+- **Live Backend State + Demo Mode Fallback:**
+  - Refactored [AppContext.jsx](file:///d:/junction-/client/src/context/AppContext.jsx), [useClusterData.js](file:///d:/junction-/client/src/components/dashboard/useClusterData.js), [geo.js](file:///d:/junction-/client/src/lib/geo.js), and [CityProvider.jsx](file:///d:/junction-/client/src/components/city/CityProvider.jsx) to hydrate and persist state via the Express + Neon Postgres backend when available (with automatic Demo Mode fallback if offline).
+  - Added **Connect Telegram** controls and live status indicator in [AppShell.jsx](file:///d:/junction-/client/src/components/AppShell.jsx) backed by `GET /api/alerts/telegram-link` (`botUsername`, `deepLink`, `connected`).
+  - Wired [LoginPage.jsx](file:///d:/junction-/client/src/pages/LoginPage.jsx), [SignupPage.jsx](file:///d:/junction-/client/src/pages/SignupPage.jsx), [StockPage.jsx](file:///d:/junction-/client/src/pages/StockPage.jsx) (photo OCR scan + CSV/Excel import + live stock CRUD), [LineDownPage.jsx](file:///d:/junction-/client/src/pages/LineDownPage.jsx), [DealerRequestsPage.jsx](file:///d:/junction-/client/src/pages/DealerRequestsPage.jsx), [HandoverPage.jsx](file:///d:/junction-/client/src/pages/HandoverPage.jsx), and [LoansPage.jsx](file:///d:/junction-/client/src/pages/LoansPage.jsx).
+- **Tests:**
+  - Added unit tests in [phase6.test.js](file:///d:/junction-/server/tests/phase6.test.js) alongside [phase4.test.js](file:///d:/junction-/server/tests/phase4.test.js).
+
 ---
 
-## Yet To Be Done (Phase 6 & Hardening)
+## Remaining / Pilot Rollout
 
 ### Security / Config Cleanup
 - Set a strong `JWT_SECRET` in `server/.env` before deployment.
 
-### Phase 6: Frontend Integration, Testing & Pilot Rollout
-- Create `client/src/lib/api.js` (HTTP + SSE client) and refactor [AppContext.jsx](file:///run/media/pr/New%20Volume/junction-/client/src/context/AppContext.jsx) and [useClusterData.js](file:///run/media/pr/New%20Volume/junction-/client/src/components/dashboard/useClusterData.js) to use the backend instead of `mockData.js` (including wiring the "Connect Telegram" button and `StockPage.jsx` scan/import modals).
-- Add automated backend unit/integration tests and run `npm run lint` / `npm run build` + E2E checks on `client/`.
-- Deploy pilot build for 5–10 factories and 2–3 dealers in one Nagpur MIDC sector.
+### Pilot Rollout & E2E
+- Deploy pilot build for 5–10 factories and 2–3 dealers in one Nagpur MIDC sector (`MIDC Hingna` or `MIHAN SEZ`).
