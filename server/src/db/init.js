@@ -125,7 +125,89 @@ async function init() {
       );
     }
 
-    console.log("[db:init] Demo units & users seeded.");
+    const SEED_STOCK = [
+      {
+        id: "stk-1",
+        unit_id: "unit-b",
+        raw_text: "6205-2RS SKF brg",
+        cleaned_name: "SKF 6205-2RS Deep-Groove Bearing",
+        category: "Bearing",
+        part_code: "6205",
+        dimensions: "25 × 52 × 15 mm",
+        variant: "2RS (Rubber Seal)",
+        brand: "SKF",
+        quantity: 4,
+        unit_measure: "pcs",
+        shared: true,
+      },
+      {
+        id: "stk-2",
+        unit_id: "unit-b",
+        raw_text: "B-56 V-belt Fenner",
+        cleaned_name: "Fenner B-56 Classical V-Belt",
+        category: "V-Belt",
+        part_code: "B-56",
+        dimensions: "17 × 11 × 1422 mm",
+        variant: "Classical Wrapped",
+        brand: "Fenner",
+        quantity: 6,
+        unit_measure: "pcs",
+        shared: true,
+      },
+      {
+        id: "stk-3",
+        unit_id: "unit-b",
+        raw_text: "LC1D18 Schneider contactor",
+        cleaned_name: "Schneider TeSys LC1D18 Contactor",
+        category: "Contactor",
+        part_code: "LC1D18",
+        dimensions: "18A 3-Pole 230V",
+        variant: "AC Coil",
+        brand: "Schneider",
+        quantity: 2,
+        unit_measure: "pcs",
+        shared: false,
+      },
+      {
+        id: "stk-4",
+        unit_id: "unit-b",
+        raw_text: "Oil seal 25x40x7 Viton",
+        cleaned_name: "25×40×7 TC Rotary Oil Seal",
+        category: "Oil Seal",
+        part_code: "25×40×7",
+        dimensions: "25 × 40 × 7 mm",
+        variant: "Double Lip Viton",
+        brand: "CFW",
+        quantity: 9,
+        unit_measure: "pcs",
+        shared: true,
+      },
+    ];
+
+    for (const s of SEED_STOCK) {
+      await client.query(
+        `INSERT INTO stock_items
+           (id, unit_id, raw_text, cleaned_name, category, part_code, dimensions, variant, brand, quantity, unit_measure, shared)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          s.id,
+          s.unit_id,
+          s.raw_text,
+          s.cleaned_name,
+          s.category,
+          s.part_code,
+          s.dimensions,
+          s.variant,
+          s.brand,
+          s.quantity,
+          s.unit_measure,
+          s.shared,
+        ]
+      );
+    }
+
+    console.log("[db:init] Demo units, users & stock seeded.");
   } finally {
     await client.end();
   }

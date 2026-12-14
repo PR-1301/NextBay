@@ -3,6 +3,7 @@ import express from "express";
 import { env } from "./config/env.js";
 import { checkDbHealth } from "./db/pool.js";
 import authRoutes from "./routes/auth.js";
+import stockRoutes from "./routes/stock.js";
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/stock", stockRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Route not found" });

@@ -1,0 +1,156 @@
+import { env } from "../config/env.js";
+import { normalizePartDeterministic } from "./partNormalizer.js";
+
+const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
+
+class GroqError extends Error {
+  constructor(message, status = 502) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function callGroq(body) {
+  if (!env.groqApiKey) {
+    throw new GroqError("GROQ_API key is not configured on the server", 503);
+  }
+
+  const response = await fetch(GROQ_CHAT_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.groqApiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (response.status === 429) {
+    throw new GroqError("Groq rate limit reached. Please retry in a few seconds.", 429);
+  }
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new GroqError(`Groq API error (${response.status}): ${errText || response.statusText}`, 502);
+  }
+
+  const data = await response.json();
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new GroqError("Groq returned an empty response", 502);
+  }
+
+  try {
+    return JSON.parse(content);
+  } catch {
+    throw new GroqError("Groq returned invalid JSON", 502);
+  }
+}
+
+function sanitizeRow(row) {
+  const rawText = String(row?.rawText || row?.cleanedName || "").trim();
+  const fallback = normalizePartDeterministic(rawText);
+  const pk = row?.partKey || {};
+
+  const quantity = Math.max(0, Number.parseInt(row?.quantity, 10) || 0);
+  const confidence =
+    typeof row?.confidence === "number"
+      ? Math.min(1, Math.max(0, row.confidence))
+      : fallback.confidence;
+
+  return {
+    rawText: rawText || fallback.cleanedName,
+    cleanedName: String(row?.cleanedName || fallback.cleanedName).trim(),
+    partKey: {
+      category: String(pk.category || fallback.partKey.category || "General").trim(),
+      code: String(pk.code || fallback.partKey.code || "").trim(),
+      dimensions: String(pk.dimensions || fallback.partKey.dimensions || "").trim(),
+      variant: String(pk.variant || fallback.partKey.variant || "").trim(),
+      brand: String(pk.brand || fallback.partKey.brand || "Generic").trim(),
+    },
+    quantity,
+    unit: String(row?.unit || "pcs").trim() || "pcs",
+    confidence,
+  };
+}
+
+export async function scanRegisterImage({ base64, mimeType = "image/jpeg" }) {
+  const dataUrl = base64.startsWith("data:") ? base64 : `data:${mimeType};base64,${base64}`;
+
+  const prompt = `You are an industrial spare-parts inventory digitizer for Indian factories (bearings, V-belts, contactors, oil seals, sensors, valves).
+Read every line item from this handwritten or printed stock register photo and return ONLY valid JSON with this exact shape:
+{
+  "rows": [
+    {
+      "rawText": "exact text written on register",
+      "cleanedName": "standardized part name",
+      "partKey": {
+        "category": "Bearing | V-Belt | Contactor | Oil Seal | Sensor | Valve | General",
+        "code": "part code e.g. 6205 or B-56",
+        "dimensions": "e.g. 25 x 52 x 15 mm or empty string",
+        "variant": "e.g. 2RS or empty string",
+        "brand": "e.g. SKF, Fenner, Schneider, or Generic"
+      },
+      "quantity": 4,
+      "unit": "pcs | nos | m | set",
+      "confidence": 0.92
+    }
+  ]
+}
+If a number or code is blurry or ambiguous, give your best reading and set confidence below 0.8.`;
+
+  const parsed = await callGroq({
+    model: env.groqVisionModel,
+    temperature: 0.1,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: dataUrl } },
+        ],
+      },
+    ],
+  });
+
+  const rawRows = Array.isArray(parsed?.rows) ? parsed.rows : [];
+  return rawRows.map(sanitizeRow);
+}
+
+export async function normalizePartsBatch(rawStrings) {
+  if (!Array.isArray(rawStrings) || rawStrings.length === 0) return [];
+
+  if (!env.groqApiKey) {
+    return rawStrings.map((s) => normalizePartDeterministic(s));
+  }
+
+  try {
+    const parsed = await callGroq({
+      model: env.groqTextModel,
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content:
+            "Normalize messy industrial spare-part descriptions into JSON: { \"items\": [{ \"rawText\", \"cleanedName\", \"partKey\": { \"category\", \"code\", \"dimensions\", \"variant\", \"brand\" }, \"confidence\" }] }.",
+        },
+        {
+          role: "user",
+          content: JSON.stringify({ parts: rawStrings }),
+        },
+      ],
+    });
+
+    const items = Array.isArray(parsed?.items) ? parsed.items : [];
+    if (items.length === rawStrings.length) {
+      return items.map((item, idx) =>
+        sanitizeRow({ ...item, rawText: item?.rawText || rawStrings[idx], quantity: 0 })
+      );
+    }
+  } catch (err) {
+    console.warn("[groq] Batch normalization failed, falling back to deterministic:", err.message);
+  }
+
+  return rawStrings.map((s) => normalizePartDeterministic(s));
+}

@@ -12,4 +12,7 @@ export const env = {
   directDatabaseUrl: process.env.DATABASE_URL || process.env.DATABASE_URL_POOLED || "",
   jwtSecret: process.env.JWT_SECRET || "sparelink-dev-secret-change-in-prod",
   clientOrigin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+  groqApiKey: process.env.GROQ_API_KEY || process.env.GROQ_API || "",
+  groqVisionModel: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
+  groqTextModel: process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b",
 };
