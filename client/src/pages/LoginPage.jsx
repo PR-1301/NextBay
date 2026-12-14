@@ -1,43 +1,89 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   ArrowRight,
   Building2,
-  Globe,
+  Eye,
+  EyeOff,
   Loader2,
-  Phone,
-  ShieldCheck,
   Store,
 } from "lucide-react";
-import { BrandLogo } from "../components/BrandLogo";
+import { NagpurAuthLayout } from "../components/auth/NagpurAuthLayout";
 import { useApp } from "../context/useApp";
 
 export function LoginPage() {
-  const { lang, setLang, t, loginAsDemo } = useApp();
+  const { lang, t, loginAsDemo } = useApp();
   const navigate = useNavigate();
+  const isHi = lang === "hi";
 
-  const [step, setStep] = useState("phone"); // 'phone' | 'otp'
-  const [phone, setPhone] = useState("+91 98230 44120");
-  const [otp, setOtp] = useState("123456");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSendOtp = () => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setStep("otp");
-    }, 550);
-  };
-
-  const handleVerifyLogin = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
+    const errors = {};
+    if (!username.trim()) {
+      errors.username = isHi ? "कृपया अपना यूज़रनेम दर्ज करें।" : "Username is required.";
+    }
+    if (!password) {
+      errors.password = isHi ? "कृपया अपना पासवर्ड दर्ज करें।" : "Password is required.";
+    }
+    setFieldErrors(errors);
+    setAuthError("");
+    if (Object.keys(errors).length > 0) return;
+
+    const loginEndpoint = import.meta.env.VITE_AUTH_LOGIN_URL;
+    if (!loginEndpoint) {
+      setAuthError(
+        isHi
+          ? "बैकएंड पर यूज़रनेम/पासवर्ड लॉगिन अभी कॉन्फ़िगर नहीं है। ऐप देखने के लिए नीचे Factory Demo या Dealer Demo का उपयोग करें।"
+          : "Username/password authentication is not enabled on the current backend. Use Factory Demo or Dealer Demo below to explore the app."
+      );
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const res = await fetch(loginEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password, rememberMe }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(
+          data.error ||
+            (isHi ? "अमान्य यूज़रनेम या पासवर्ड।" : "Invalid username or password.")
+        );
+        return;
+      }
+      if (data.token && data.unit) {
+        if (rememberMe) {
+          localStorage.setItem("sparelink_token", data.token);
+        }
+        loginAsDemo(data.unit.unitType || "factory", data.unit);
+        navigate("/app");
+      } else {
+        setAuthError(
+          isHi ? "प्रमाणीकरण प्रतिक्रिया अपूर्ण है।" : "Unexpected authentication response."
+        );
+      }
+    } catch {
+      setAuthError(
+        isHi
+          ? "प्रमाणीकरण सर्वर से कनेक्ट नहीं हो सका।"
+          : "Unable to reach the authentication server."
+      );
+    } finally {
       setLoading(false);
-      loginAsDemo("factory");
-      navigate("/app");
-    }, 650);
+    }
   };
 
   const handleQuickPreset = (presetRole) => {
@@ -46,264 +92,129 @@ export function LoginPage() {
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100dvh",
-        background: "var(--bg-dark)",
-        display: "flex",
-        flexDirection: "column",
-        position: "relative",
-        overflowX: "hidden",
-      }}
-    >
-      <div
-        aria-hidden="true"
-        style={{ position: "fixed", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}
-      >
-        <div
-          className="mesh-orb"
-          style={{
-            position: "absolute",
-            top: "-15%",
-            left: "15%",
-            width: "500px",
-            height: "500px",
-            borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(242, 140, 40,0.18) 0%, transparent 70%)",
-            filter: "blur(95px)",
-          }}
-        />
-        <div
-          className="mesh-orb"
-          style={{
-            position: "absolute",
-            bottom: "-15%",
-            right: "10%",
-            width: "520px",
-            height: "520px",
-            borderRadius: "9999px",
-            background: "radial-gradient(circle, rgba(85, 185, 239,0.14) 0%, transparent 70%)",
-            filter: "blur(100px)",
-          }}
-        />
-      </div>
+    <NagpurAuthLayout mode="login">
+      <h1 className="sl-auth-heading">
+        {isHi ? "SpareLink में लॉग इन करें" : "Log in to SpareLink"}
+      </h1>
+      <p className="sl-auth-sub">
+        {isHi
+          ? "अपने औद्योगिक क्लस्टर नेटवर्क और इन्वेंट्री तक पहुँचें।"
+          : "Access your industrial cluster network and spare inventory."}
+      </p>
 
-      {/* Top Bar */}
-      <div
-        className="container-max"
-        style={{
-          paddingTop: "20px",
-          paddingBottom: "12px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          position: "relative",
-          zIndex: 10,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-          className="btn-secondary"
-          style={{ padding: "8px 14px", borderRadius: "9999px", fontSize: "0.84rem" }}
-        >
-          <ArrowLeft size={15} />
-          <span>{t.auth.back}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setLang(lang === "en" ? "hi" : "en")}
-          className="btn-secondary"
-          style={{ padding: "8px 14px", borderRadius: "9999px", fontSize: "0.84rem" }}
-        >
-          <Globe size={15} />
-          <span>{lang === "en" ? "हिंदी" : "English"}</span>
-        </button>
-      </div>
-
-      {/* Centered Login Card */}
-      <div
-        className="container-max"
-        style={{
-          flex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          paddingTop: "16px",
-          paddingBottom: "40px",
-          position: "relative",
-          zIndex: 10,
-        }}
-      >
-        <div
-          className="glass-panel"
-          style={{
-            width: "100%",
-            maxWidth: "440px",
-            borderRadius: "24px",
-            padding: "clamp(22px, 4vw, 34px)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "22px" }}>
-            <BrandLogo size={42} />
-            <div>
-              <h1 className="font-display" style={{ fontSize: "1.45rem", color: "#fff" }}>
-                {t.auth.loginTitle}
-              </h1>
-              <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-                {t.auth.loginSubtitle}
-              </p>
-            </div>
-          </div>
-
-          {step === "phone" ? (
-            <div key="phone-step" className="step-slide" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.8rem",
-                    fontWeight: 600,
-                    color: "var(--text-secondary)",
-                    marginBottom: "8px",
-                  }}
-                >
-                  {t.auth.phoneLabel}
-                </label>
-                <div style={{ position: "relative" }}>
-                  <Phone
-                    size={16}
-                    color="var(--brand-accent)"
-                    style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)" }}
-                  />
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "13px 14px 13px 40px",
-                      borderRadius: "12px",
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      color: "#fff",
-                      fontSize: "1rem",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-              </div>
-
-              <button type="button" onClick={handleSendOtp} disabled={loading} className="btn-primary" style={{ width: "100%" }}>
-                {loading ? <Loader2 size={17} className="spin-precision" /> : <ArrowRight size={17} className="btn-arrow" />}
-                <span>{t.auth.sendOtp}</span>
-              </button>
-            </div>
-          ) : (
-            <form key="otp-step" onSubmit={handleVerifyLogin} className="step-slide" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <label style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)" }}>
-                    {t.auth.otpLabel}
-                  </label>
-                  <span style={{ fontSize: "0.78rem", color: "var(--brand-accent)" }}>{t.auth.otpHint}</span>
-                </div>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  className="font-mono"
-                  style={{
-                    width: "100%",
-                    padding: "14px",
-                    borderRadius: "12px",
-                    background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(85, 185, 239, 0.35)",
-                    color: "#fff",
-                    fontSize: "1.45rem",
-                    letterSpacing: "0.42em",
-                    textAlign: "center",
-                    outline: "none",
-                  }}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={otp.length < 6 || loading}
-                className="btn-primary"
-                style={{ width: "100%" }}
-              >
-                {loading ? <Loader2 size={17} className="spin-precision" /> : <ShieldCheck size={17} />}
-                <span>{t.auth.verifyLogin}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStep("phone")}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  fontSize: "0.84rem",
-                  cursor: "pointer",
-                }}
-              >
-                {t.auth.changeNumber}
-              </button>
-            </form>
-          )}
-
-          {/* Quick Demo Login */}
-          <div style={{ marginTop: "22px", paddingTop: "18px", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-            <div
-              style={{
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-                color: "var(--text-muted)",
-                marginBottom: "10px",
+      <form onSubmit={handleSubmit} noValidate className="sl-auth-form">
+        <div className="sl-auth-field">
+          <label htmlFor="sl-login-username" className="sl-auth-label">
+            {isHi ? "यूज़रनेम" : "Username"}
+          </label>
+          <div className="sl-auth-input-wrap">
+            <input
+              id="sl-login-username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (fieldErrors.username) setFieldErrors((p) => ({ ...p, username: "" }));
               }}
-            >
-              {t.auth.quickDemo}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-              <button
-                type="button"
-                onClick={() => handleQuickPreset("factory")}
-                className="btn-secondary"
-                style={{ padding: "10px 12px", fontSize: "0.82rem", justifyContent: "flex-start" }}
-              >
-                <Building2 size={15} color="#F28C28" />
-                <span>{t.auth.factoryDemo}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickPreset("dealer")}
-                className="btn-secondary"
-                style={{ padding: "10px 12px", fontSize: "0.82rem", justifyContent: "flex-start" }}
-              >
-                <Store size={15} color="#55B9EF" />
-                <span>{t.auth.dealerDemo}</span>
-              </button>
-            </div>
+              placeholder={isHi ? "अपना यूज़रनेम दर्ज करें" : "Enter your username"}
+              aria-invalid={Boolean(fieldErrors.username)}
+              className="sl-auth-input"
+            />
           </div>
-
-          {/* Link to Signup */}
-          <div style={{ marginTop: "20px", textAlign: "center", fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-            {t.auth.noAccount}{" "}
-            <Link
-              to="/signup"
-              style={{ color: "var(--brand-accent)", fontWeight: 700, textDecoration: "none" }}
-            >
-              {t.auth.goToSignup}
-            </Link>
-          </div>
+          {fieldErrors.username && (
+            <span className="sl-auth-error">{fieldErrors.username}</span>
+          )}
         </div>
+
+        <div className="sl-auth-field">
+          <label htmlFor="sl-login-password" className="sl-auth-label">
+            {isHi ? "पासवर्ड" : "Password"}
+          </label>
+          <div className="sl-auth-input-wrap">
+            <input
+              id="sl-login-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: "" }));
+              }}
+              placeholder={isHi ? "अपना पासवर्ड दर्ज करें" : "Enter your password"}
+              aria-invalid={Boolean(fieldErrors.password)}
+              className="sl-auth-input sl-auth-input--with-toggle"
+            />
+            <button
+              type="button"
+              className="sl-auth-pw-toggle"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          {fieldErrors.password && (
+            <span className="sl-auth-error">{fieldErrors.password}</span>
+          )}
+        </div>
+
+        <div className="sl-auth-row">
+          <label className="sl-auth-check">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+            />
+            <span>{isHi ? "मुझे याद रखें" : "Remember me"}</span>
+          </label>
+        </div>
+
+        {authError && (
+          <div className="sl-auth-banner-error" role="alert">
+            {authError}
+          </div>
+        )}
+
+        <button type="submit" disabled={loading} className="sl-auth-submit">
+          {loading ? (
+            <Loader2 size={16} className="spin-precision" />
+          ) : (
+            <ArrowRight size={16} />
+          )}
+          <span>{isHi ? "लॉग इन" : "LOG IN"}</span>
+        </button>
+      </form>
+
+      <div className="sl-auth-divider">
+        <span>{isHi ? "या डेमो के साथ जारी रखें" : "OR CONTINUE WITH DEMO"}</span>
       </div>
-    </div>
+
+      <div className="sl-auth-demo-grid">
+        <button
+          type="button"
+          onClick={() => handleQuickPreset("factory")}
+          className="sl-auth-demo-btn"
+        >
+          <Building2 size={15} color="#E16F3D" />
+          <span>{t.auth.factoryDemo}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleQuickPreset("dealer")}
+          className="sl-auth-demo-btn"
+        >
+          <Store size={15} color="#55B9EF" />
+          <span>{t.auth.dealerDemo}</span>
+        </button>
+      </div>
+
+      <div className="sl-auth-footer">
+        {isHi ? "खाता नहीं है?" : "Don't have an account?"}{" "}
+        <Link to="/signup" className="sl-auth-link">
+          {isHi ? "खाता बनाएं" : "Create an account"}
+        </Link>
+      </div>
+    </NagpurAuthLayout>
   );
 }
