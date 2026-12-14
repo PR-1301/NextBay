@@ -5,23 +5,34 @@ import {
   AlertTriangle,
   Bell,
   Check,
+  ChevronDown,
   ExternalLink,
   Globe,
   Handshake,
+  Home,
   LayoutDashboard,
+  Lock,
   LogOut,
+  MapPin,
+  Menu,
   MessageCircle,
   Moon,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   RefreshCw,
   ShieldCheck,
   Sun,
+  X,
 } from "lucide-react";
 import { useApp } from "../context/useApp";
+import { CLUSTERS } from "../lib/geo";
 import { BrandLogo } from "./BrandLogo";
 import { CityProvider } from "./city/CityProvider";
 import { useClusterData } from "./dashboard/useClusterData";
+
+const ACCESSIBLE_CLUSTERS = [CLUSTERS["midc-nagpur"], CLUSTERS["midc-bhosari"]];
 
 function useDismiss(open, setOpen) {
   const ref = useRef(null);
@@ -39,6 +50,111 @@ function useDismiss(open, setOpen) {
     };
   }, [open, setOpen]);
   return ref;
+}
+
+function ClusterSelector() {
+  const { clusterId, homeClusterId, allowedClusters, setClusterId } = useApp();
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const ref = useDismiss(open, setOpen);
+
+  const activeCluster = CLUSTERS[clusterId] || CLUSTERS["midc-nagpur"];
+  const isHome = clusterId === homeClusterId;
+
+  const handleSelect = (targetId) => {
+    const allowed = allowedClusters.includes(targetId);
+    if (!allowed) {
+      setNotice(
+        `Access restricted: your account is registered to ${CLUSTERS[homeClusterId]?.name || homeClusterId}. Multi-cluster permissions are not yet granted by the backend.`
+      );
+      return;
+    }
+    setNotice("");
+    setClusterId(targetId);
+    setOpen(false);
+  };
+
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button
+        type="button"
+        className="cluster-pill"
+        aria-expanded={open}
+        aria-label="Active industrial cluster"
+        onClick={() => {
+          setNotice("");
+          setOpen((v) => !v);
+        }}
+      >
+        <MapPin size={14} className="cluster-pill__pin" />
+        <span className="cluster-pill__text">
+          <strong>{activeCluster.shortName}</strong>
+          <small>{activeCluster.city}</small>
+        </span>
+        {isHome && (
+          <span className="cluster-pill__badge" title="Registered home cluster">
+            <Home size={11} />
+            Home
+          </span>
+        )}
+        <ChevronDown size={14} className="cluster-pill__chev" />
+      </button>
+
+      {open && (
+        <div className="menu menu--wide cluster-menu" role="menu">
+          <div className="menu__title">Industrial Clusters</div>
+          <div className="cluster-menu__list">
+            {ACCESSIBLE_CLUSTERS.map((c) => {
+              const isSelected = c.id === clusterId;
+              const isHomeCluster = c.id === homeClusterId;
+              const isAllowed = allowedClusters.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="menuitem"
+                  className={`cluster-menu__item ${isSelected ? "is-active" : ""} ${!isAllowed ? "is-locked" : ""}`}
+                  onClick={() => handleSelect(c.id)}
+                >
+                  <div className="cluster-menu__info">
+                    <div className="cluster-menu__name">
+                      <span>{c.name}</span>
+                      {isHomeCluster && (
+                        <span className="cluster-tag cluster-tag--home">
+                          <Home size={10} /> Home
+                        </span>
+                      )}
+                      {isSelected && (
+                        <span className="cluster-tag cluster-tag--active">Active</span>
+                      )}
+                    </div>
+                    <small className="cluster-menu__city">
+                      {c.city} · {c.authority}
+                    </small>
+                  </div>
+                  <div className="cluster-menu__state">
+                    {!isAllowed ? (
+                      <span className="cluster-lock" title="Restricted to authorized accounts">
+                        <Lock size={13} /> Restricted
+                      </span>
+                    ) : isSelected ? (
+                      <Check size={15} className="cluster-check" />
+                    ) : null}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {notice && (
+            <p className="cluster-menu__notice" role="status">
+              <Lock size={13} />
+              <span>{notice}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function NotificationsMenu() {
@@ -131,7 +247,7 @@ function TelegramConnectMenu() {
       {open && (
         <div className="menu menu--wide" role="menu">
           <div className="menu__title">
-            Telegram Alerts {connected ? "· Connected ✅" : "· Not linked"}
+            Telegram Alerts {connected ? "· Connected" : "· Not linked"}
           </div>
           {authMode !== "live" ? (
             <p className="menu__empty">
@@ -151,7 +267,7 @@ function TelegramConnectMenu() {
                   style={{ justifyContent: "center", textDecoration: "none" }}
                 >
                   <ExternalLink size={14} />
-                  <span>{connected ? "Open @"+telegramInfo.botUsername : "Connect Telegram Bot"}</span>
+                  <span>{connected ? "Open @" + telegramInfo.botUsername : "Connect Telegram Bot"}</span>
                 </a>
               ) : (
                 <div style={{ fontSize: "0.78rem", opacity: 0.85 }}>
@@ -232,7 +348,7 @@ function ProfileMenu({ onSwitchRole }) {
               style={{ textDecoration: "none" }}
             >
               <MessageCircle size={15} color={telegramInfo.connected ? "#51BD83" : undefined} />{" "}
-              {telegramInfo.connected ? "Telegram Connected ✅" : "Connect Telegram"}
+              {telegramInfo.connected ? "Telegram Connected" : "Connect Telegram"}
             </a>
           ) : null}
           <button
@@ -264,8 +380,8 @@ function ProfileMenu({ onSwitchRole }) {
             type="button"
             role="menuitem"
             className="menu__item menu__item--danger"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
               navigate("/login");
             }}
           >
@@ -296,11 +412,14 @@ function ThemeSwitch() {
 }
 
 function ShellInner() {
-  const { user, lang, setLang, t, switchRole, activeHandover } = useApp();
+  const { user, lang, setLang, t, switchRole, activeHandover, authMode, logout } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const d = t.dash;
   const isFactory = user.role === "factory";
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const variant = location.pathname.startsWith("/app/overview")
     ? "overview"
@@ -308,9 +427,9 @@ function ShellInner() {
       ? "monitor"
       : "console";
 
-  // Scroll to top on route change (pages are long now)
   useEffect(() => {
     window.scrollTo({ top: 0 });
+    setMobileOpen(false);
   }, [location.pathname]);
 
   const navItems = [
@@ -321,7 +440,7 @@ function ShellInner() {
     { to: "/app/stock", label: t.appNav.stock, icon: Package },
     { to: "/app/handover", label: t.appNav.handover, icon: ShieldCheck, dot: Boolean(activeHandover) },
     { to: "/app/loans", label: t.appNav.loans, icon: Handshake },
-    { to: "/app/monitor", label: d.nav.monitor, icon: Activity, desktopOnly: true },
+    { to: "/app/monitor", label: d.nav.monitor, icon: Activity },
   ];
 
   const handleRoleSwitch = () => {
@@ -329,91 +448,165 @@ function ShellInner() {
     navigate("/app/overview");
   };
 
+  const initials = user.name
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("");
+
   return (
-    <div className={`shell shell--${variant}`}>
+    <div className={`shell shell--${variant} ${collapsed ? "is-sidebar-collapsed" : ""}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="topnav" role="banner">
-        <button type="button" className="topnav__brand" onClick={() => navigate("/app/overview")} aria-label="SpareLink — overview">
-          <BrandLogo size={34} />
-          <span className="topnav__wordmark">
-            SpareLink
-            <small>{user.unit.name}</small>
-          </span>
-        </button>
 
-        <nav className="topnav__links" aria-label="Primary">
+      {/* Mobile backdrop */}
+      {mobileOpen && (
+        <div
+          className="sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Persistent dark charcoal left sidebar */}
+      <aside className={`sidebar ${mobileOpen ? "is-open" : ""}`} aria-label="Primary navigation">
+        <div className="sidebar__head">
+          <button
+            type="button"
+            className="sidebar__brand"
+            onClick={() => navigate("/app/overview")}
+            aria-label="SpareLink — overview"
+          >
+            <BrandLogo size={32} />
+            {!collapsed && (
+              <span className="sidebar__wordmark">
+                <strong>SpareLink</strong>
+                <small>Industrial Exchange</small>
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="sidebar__collapse-btn hide-mobile"
+            onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+          <button
+            type="button"
+            className="sidebar__close-btn show-mobile"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="sidebar__nav">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                className={({ isActive }) => `topnav__link ${isActive ? "is-active" : ""} ${item.danger ? "is-danger" : ""}`}
-                title={item.label}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) =>
+                  `sidebar__link ${isActive ? "is-active" : ""} ${item.danger ? "is-danger" : ""}`
+                }
               >
-                <Icon size={15} strokeWidth={2} />
-                <span className="topnav__link-label">{item.label}</span>
-                {item.dot && <span className="topnav__dot" />}
+                <Icon size={18} strokeWidth={1.9} />
+                {!collapsed && <span className="sidebar__link-label">{item.label}</span>}
+                {item.dot && <span className="sidebar__dot" />}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="topnav__actions">
-          <ThemeSwitch />
-          <button
-            type="button"
-            className="nav-icon-btn hide-sm"
-            onClick={() => setLang(lang === "en" ? "hi" : "en")}
-            aria-label={d.nav.language}
-            title={d.nav.language}
-          >
-            <span className="nav-icon-btn__text">{lang === "en" ? "हि" : "EN"}</span>
-          </button>
-          <TelegramConnectMenu />
-          <NotificationsMenu />
-          <button
-            type="button"
-            className="btn-pill btn-pill--primary btn-pill--sm topnav__cta"
-            onClick={() => navigate(isFactory ? "/app/line-down" : "/app/requests")}
-          >
-            {isFactory ? <AlertTriangle size={15} /> : <Radio size={15} />}
-            <span className="hide-sm">{isFactory ? t.appNav.lineDown : t.appNav.requests}</span>
-          </button>
-          <ProfileMenu onSwitchRole={handleRoleSwitch} />
-        </div>
-      </header>
-
-      <main id="main" key={location.pathname} className={`shell__main page-enter shell__main--${variant}`}>
-        {variant === "console" ? (
-          <div className="console">
-            <Outlet />
+        <div className="sidebar__footer">
+          <div className="sidebar__account">
+            <span className={`avatar avatar--${user.role}`}>{initials}</span>
+            {!collapsed && (
+              <div className="sidebar__account-info">
+                <strong>{user.unit.name}</strong>
+                <small>
+                  {user.name} · {authMode === "live" ? "Live" : "Demo"}
+                </small>
+              </div>
+            )}
           </div>
-        ) : (
-          <Outlet />
-        )}
-      </main>
-
-      <nav className="bottomnav" aria-label="Primary mobile">
-        {navItems
-          .filter((i) => !i.desktopOnly)
-          .map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) => `bottomnav__link ${isActive ? "is-active" : ""} ${item.danger ? "is-danger" : ""}`}
+          {!collapsed && (
+            <div className="sidebar__footer-actions">
+              <button
+                type="button"
+                className="sidebar__mini-btn"
+                onClick={handleRoleSwitch}
+                title={isFactory ? t.appNav.toDealerView : t.appNav.toFactoryView}
               >
-                <Icon size={19} strokeWidth={1.9} />
-                <span>{item.label}</span>
-                {item.dot && <span className="topnav__dot" />}
-              </NavLink>
-            );
-          })}
-      </nav>
+                <RefreshCw size={13} />
+                <span>{isFactory ? "Dealer View" : "Factory View"}</span>
+              </button>
+              <button
+                type="button"
+                className="sidebar__mini-btn sidebar__mini-btn--danger"
+                onClick={async () => {
+                  await logout();
+                  navigate("/login");
+                }}
+                title={t.appNav.logout}
+                aria-label={t.appNav.logout}
+              >
+                <LogOut size={13} />
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Main workspace column */}
+      <div className="shell__workspace">
+        <header className="topbar" role="banner">
+          <div className="topbar__left">
+            <button
+              type="button"
+              className="nav-icon-btn show-mobile"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={18} />
+            </button>
+            <ClusterSelector />
+          </div>
+
+          <div className="topbar__actions">
+            <TelegramConnectMenu />
+            <NotificationsMenu />
+            <button
+              type="button"
+              className="nav-icon-btn"
+              onClick={() => setLang(lang === "en" ? "hi" : "en")}
+              aria-label={d.nav.language}
+              title={d.nav.language}
+            >
+              <span className="nav-icon-btn__text">{lang === "en" ? "हि" : "EN"}</span>
+            </button>
+            <ThemeSwitch />
+            <ProfileMenu onSwitchRole={handleRoleSwitch} />
+          </div>
+        </header>
+
+        <main id="main" key={location.pathname} className={`shell__main page-enter shell__main--${variant}`}>
+          {variant === "console" ? (
+            <div className="console">
+              <Outlet />
+            </div>
+          ) : (
+            <Outlet />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

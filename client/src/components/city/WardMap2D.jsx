@@ -155,6 +155,26 @@ export function WardMap2D({
     return () => el.removeEventListener("wheel", h);
   });
 
+  // Pan/zoom to selected unit when selection changes from outside (e.g. Matched Holders list)
+  useEffect(() => {
+    if (decorative || !selectedUnitId) return;
+    const u = units.find((item) => item.id === selectedUnitId);
+    if (!u) return;
+    setView((cur) => {
+      const targetW = Math.min(cur.w, FULL.w * 0.58);
+      const targetH = (targetW / FULL.w) * FULL.h;
+      const nx = u.x - targetW / 2;
+      const ny = -u.y - targetH / 2;
+      return {
+        x: Math.min(FULL.x + FULL.w - targetW, Math.max(FULL.x, nx)),
+        y: Math.min(FULL.y + FULL.h - targetH, Math.max(FULL.y, ny)),
+        w: targetW,
+        h: targetH,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedUnitId, decorative]);
+
   const select = (sel) => {
     if (drag.current?.moved || decorative) return;
     onSelect?.(sel);

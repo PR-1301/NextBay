@@ -6,6 +6,7 @@ import { createRateLimiter, securityHeaders } from "./middleware/security.js";
 import alertsRoutes from "./routes/alerts.js";
 import authRoutes from "./routes/auth.js";
 import eventsRoutes from "./routes/events.js";
+import gisRoutes from "./routes/gis.js";
 import handoversRoutes from "./routes/handovers.js";
 import loansRoutes from "./routes/loans.js";
 import metricsRoutes from "./routes/metrics.js";
@@ -49,6 +50,7 @@ app.use("/api/handovers", handoversRoutes);
 app.use("/api/loans", loansRoutes);
 app.use("/api/metrics", metricsRoutes);
 app.use("/api/events", eventsRoutes);
+app.use("/api/gis", gisRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Route not found" });

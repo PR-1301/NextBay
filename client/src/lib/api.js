@@ -132,6 +132,8 @@ export const api = {
     apiFetch(`/api/loans/${encodeURIComponent(loanId)}/settle`, { method: "POST", body: payload }),
   getClusterMetrics: (clusterId = "") =>
     apiFetch(clusterId ? `/api/metrics/cluster?clusterId=${encodeURIComponent(clusterId)}` : "/api/metrics/cluster"),
+  getGisPlots: (clusterId = "midc-nagpur") =>
+    apiFetch(`/api/gis/plots?clusterId=${encodeURIComponent(clusterId)}`),
 };
 
 /**

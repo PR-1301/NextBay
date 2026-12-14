@@ -7,10 +7,10 @@ import { CityContext } from "./cityContext";
 import { CityTooltip } from "./CityTooltip";
 import { WardMap2D } from "./WardMap2D";
 
-/** Which route gets which scene mode. */
+/** Which route gets which scene mode. Overview renders its own dark WardMap2D centerpiece. */
 function modeForPath(pathname) {
-  if (pathname.startsWith("/app/overview")) return "interactive";
   if (pathname.startsWith("/app/monitor")) return "paused";
+  if (pathname.startsWith("/app/overview")) return "paused";
   return "ambient";
 }
 
@@ -53,6 +53,10 @@ export function CityProvider({ children }) {
     () => buildNetworkUnits(user, waveState, clusterId, clusterUnits, activeRequest?.holders),
     [user, waveState, clusterId, clusterUnits, activeRequest]
   );
+
+  useEffect(() => {
+    setSelectionState(null);
+  }, [clusterId]);
 
   const setSelection = useCallback((sel, { fly = true } = {}) => {
     setSelectionState(sel);
@@ -112,7 +116,7 @@ export function CityProvider({ children }) {
       }}
     >
       <div className={`city-stage city-stage--${mode}`} data-status={status}>
-        {status !== "unsupported" && status !== "error" && (
+        {mode !== "paused" && status !== "unsupported" && status !== "error" && (
           <SceneBoundary onError={() => setStatus("error")}>
             <CityScene
               key={clusterId}

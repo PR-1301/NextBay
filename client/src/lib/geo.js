@@ -200,7 +200,13 @@ export function getClusterGeo(clusterId = DEFAULT_CLUSTER_ID) {
       });
     }
 
-    const holdersToPlot = Array.isArray(liveHolders) && liveHolders.length > 0 ? liveHolders : seed.holders;
+    const isBhosari = resolvedId === "midc-bhosari";
+    const holdersToPlot =
+      Array.isArray(liveHolders) && liveHolders.length > 0
+        ? liveHolders
+        : isBhosari
+          ? []
+          : seed.holders;
     holdersToPlot.forEach((h) => {
       push({
         id: h.id,
@@ -233,7 +239,7 @@ export function getClusterGeo(clusterId = DEFAULT_CLUSTER_ID) {
             color: r === "dealer" ? MATCH_COLORS.dealer : MATCH_COLORS.Equivalent,
           });
         });
-    } else {
+    } else if (!isBhosari) {
       Object.values(seed.demoUnits).forEach((u) => {
         if (self && u.id === self.id) return;
         push({

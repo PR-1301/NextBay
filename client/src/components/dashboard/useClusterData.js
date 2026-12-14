@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useApp } from "../../context/useApp";
 import { getClusterSeed } from "../../data/mockData";
-import { fmt, minutesAgo } from "../../lib/format";
+import { fmt, formatINR, formatRelativeTime } from "../../lib/format";
 import { useNow } from "../../hooks/useNow";
 import { useCity } from "../city/cityContext";
 
@@ -91,10 +91,12 @@ export function useClusterData() {
 
     // ---------------- activity feed (most recent first)
     const activity = [];
-    const ago = (ts) => {
-      const m = minutesAgo(ts, now);
-      return m < 1 ? d.ops.justNow : fmt(d.ops.minAgo, { n: m });
-    };
+    const ago = (ts) =>
+      formatRelativeTime(ts, now, {
+        justNow: d.ops.justNow,
+        minAgo: d.ops.minAgo,
+        unavailable: "Time unavailable",
+      });
     if (activeHandover?.status === "line_running") {
       activity.push({ id: "a-run", tone: "success", text: fmt(d.ops.actRunning, { min: activeHandover.downtimeMin }), when: d.ops.justNow });
     }
@@ -148,9 +150,13 @@ export function useClusterData() {
       });
     }
 
-    // ---------------- KPIs
-    const clusterHolders =
-      activeRequest?.holders?.length ? activeRequest.holders : getClusterSeed(clusterId).holders;
+    // ---------------- KPIs (isolated to active cluster; never leak Nagpur holders into Bhosari)
+    const isBhosari = clusterId === "midc-bhosari";
+    const clusterHolders = activeRequest?.holders?.length
+      ? activeRequest.holders
+      : isBhosari
+        ? []
+        : getClusterSeed(clusterId).holders;
     const sharedItems = stock.filter((s) => s.shared).length;
     const wardsCovered = new Set(units.map((u) => u.ward?.id).filter(Boolean)).size;
     const openHolders =

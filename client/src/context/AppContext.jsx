@@ -12,8 +12,10 @@ import { AppContext } from "./useApp";
 
 function formatRelTime(isoOrDate) {
   if (!isoOrDate) return "Just now";
-  const ms = Date.now() - new Date(isoOrDate).getTime();
-  const min = Math.max(0, Math.floor(ms / 60000));
+  const ms = Date.parse(String(isoOrDate));
+  if (!Number.isFinite(ms)) return "Time unavailable";
+  const diff = Date.now() - ms;
+  const min = Math.max(0, Math.floor(diff / 60000));
   if (min < 1) return "Just now";
   if (min < 60) return `${min} min ago`;
   const hrs = Math.floor(min / 60);
@@ -198,6 +200,11 @@ export function AppProvider({ children }) {
   const [authMode, setAuthMode] = useState("demo"); // 'live' | 'demo'
   const [authBooting, setAuthBooting] = useState(true);
   const [user, setUser] = useState(null);
+
+  const homeClusterId = user?.unit?.clusterId || DEFAULT_CLUSTER_ID;
+  const allowedClusters = Array.isArray(user?.unit?.allowedClusters) && user.unit.allowedClusters.length > 0
+    ? user.unit.allowedClusters
+    : [homeClusterId];
   const [stock, setStock] = useState(INITIAL_STOCK);
   const [loans, setLoans] = useState(INITIAL_LOANS);
   const [incomingAlerts, setIncomingAlerts] = useState(INITIAL_INCOMING_ALERTS);
@@ -469,6 +476,10 @@ export function AppProvider({ children }) {
   };
 
   const setClusterId = (nextClusterId) => {
+    // Enforce account-based cluster access: do not switch to unauthorized clusters
+    if (!allowedClusters.includes(nextClusterId)) {
+      return false;
+    }
     setClusterIdState(nextClusterId);
     if (authMode === "live") {
       api
@@ -479,7 +490,7 @@ export function AppProvider({ children }) {
           if (Array.isArray(m.recentActivity)) setRecentActivity(m.recentActivity);
         })
         .catch(() => {});
-      return;
+      return true;
     }
 
     if (user && !user.isCustom) {
@@ -496,6 +507,7 @@ export function AppProvider({ children }) {
           : null
       );
     }
+    return true;
   };
 
   const switchRole = async () => {
@@ -840,6 +852,8 @@ export function AppProvider({ children }) {
         setIntroDone,
         t,
         clusterId,
+        homeClusterId,
+        allowedClusters,
         setClusterId,
         authMode,
         authBooting,

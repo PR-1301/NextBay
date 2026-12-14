@@ -64,15 +64,19 @@ export function ActivityPanel({ activity, limit = 6 }) {
   return (
     <section className="float-panel ops-panel">
       <PanelHead icon={CircleDot} title={t.dash.ops.activity} />
-      <ol className="timeline">
-        {activity.slice(0, limit).map((a) => (
-          <li key={a.id} style={{ "--c": TONES[a.tone] || TONES.info }}>
-            <span className="timeline__dot" />
-            <span className="timeline__text">{a.text}</span>
-            <span className="timeline__when">{a.when}</span>
-          </li>
-        ))}
-      </ol>
+      {activity.length === 0 ? (
+        <p className="muted small">No recent activity recorded in this cluster yet.</p>
+      ) : (
+        <ol className="timeline">
+          {activity.slice(0, limit).map((a) => (
+            <li key={a.id} style={{ "--c": TONES[a.tone] || TONES.info }}>
+              <span className="timeline__dot" />
+              <span className="timeline__text">{a.text}</span>
+              <span className="timeline__when">{a.when}</span>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }
