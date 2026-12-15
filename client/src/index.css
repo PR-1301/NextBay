@@ -568,82 +568,6 @@ h4,
   animation: shimmerBar 1.3s ease-in-out infinite;
 }
 
-/* Choreographed Landing Sequence: Navbar Enlarge -> 3D Map Expand -> Staggered Hero */
-@keyframes topnavEnlarge {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -22px) scale(0.86);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-}
-
-.topnav.topnav-choreo {
-  opacity: 0;
-  animation: none;
-}
-
-.topnav.topnav-choreo.is-ready {
-  animation: topnavEnlarge 0.78s cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
-}
-
-@keyframes cityExpand {
-  0% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.city-stage-choreo {
-  opacity: 0;
-}
-
-.city-stage-choreo.is-ready {
-  animation: cityExpand 1.15s cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
-}
-
-@keyframes heroRise {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 26px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.hero-choreo-item {
-  opacity: 0;
-  animation: none;
-}
-
-.hero-choreo-item.is-ready {
-  animation: heroRise 0.78s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Animated Progress Bar (0 -> target on reveal, resets when leaving) */
-.progress-track {
-  width: 100%;
-  height: 7px;
-  border-radius: 9999px;
-  background: var(--j-line);
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: 9999px;
-  transform-origin: left center;
-  transition: transform 1s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 /* Accordion Smooth Grid Transition */
 .accordion-content {
   display: grid;
@@ -711,11 +635,7 @@ h4,
   .step-slide,
   .spin-precision,
   .intro-progress-bar,
-  .shimmer-bar,
-  .topnav-choreo,
-  .city-stage-choreo,
-  .hero-choreo-item,
-  .progress-fill {
+  .shimmer-bar {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 
 export function LeafletMap({
-  center = [21.1102, 78.9939],
+  center = [18.6298, 73.8412],
   zoom = 14,
   holders = [],
   selectedHolderId = null,
@@ -70,15 +70,6 @@ export function LeafletMap({
       mapRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !center) return;
-    map.setView(center, zoom, { animate: false });
-    if (pickerMode && pickerMarkerRef.current) {
-      pickerMarkerRef.current.setLatLng(center);
-    }
-  }, [center, zoom, pickerMode]);
 
   useEffect(() => {
     const map = mapRef.current;

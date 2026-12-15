@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useApp } from "../../context/useApp";
-import { buildNetworkUnits, getClusterGeo } from "../../lib/geo";
+import { buildNetworkUnits, WARDS } from "../../lib/geo";
 import { detectQuality, isWebGLAvailable } from "../../lib/webgl";
 import { CityContext } from "./cityContext";
 import { CityTooltip } from "./CityTooltip";
@@ -14,7 +14,7 @@ function modeForPath(pathname) {
   return "ambient";
 }
 
-export class SceneBoundary extends Component {
+class SceneBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -35,7 +35,7 @@ export class SceneBoundary extends Component {
  * built once and survives navigation between dashboard routes.
  */
 export function CityProvider({ children }) {
-  const { user, waveState, activeRequest, theme, t, clusterId, clusterUnits } = useApp();
+  const { user, waveState, activeRequest, theme, t } = useApp();
   const location = useLocation();
   const mode = modeForPath(location.pathname);
 
@@ -48,11 +48,7 @@ export function CityProvider({ children }) {
   const [zoomHint, setZoomHint] = useState(false);
   const hintTimer = useRef(null);
 
-  const clusterGeo = useMemo(() => getClusterGeo(clusterId), [clusterId]);
-  const units = useMemo(
-    () => buildNetworkUnits(user, waveState, clusterId, clusterUnits, activeRequest?.holders),
-    [user, waveState, clusterId, clusterUnits, activeRequest]
-  );
+  const units = useMemo(() => buildNetworkUnits(user, waveState), [user, waveState]);
 
   const setSelection = useCallback((sel, { fly = true } = {}) => {
     setSelectionState(sel);
@@ -68,6 +64,7 @@ export function CityProvider({ children }) {
       preset: (name) => engineRef.current?.preset(name),
       zoomIn: () => engineRef.current?.zoomBy(1 / 1.35),
       zoomOut: () => engineRef.current?.zoomBy(1.35),
+      highlight: (id) => engineRef.current?.highlightUnit?.(id),
     }),
     []
   );
@@ -97,8 +94,6 @@ export function CityProvider({ children }) {
       value={{
         status,
         stats,
-        clusterId,
-        clusterGeo,
         units,
         hover,
         selection,
@@ -115,10 +110,8 @@ export function CityProvider({ children }) {
         {status !== "unsupported" && status !== "error" && (
           <SceneBoundary onError={() => setStatus("error")}>
             <CityScene
-              key={clusterId}
               engineRef={engineRef}
               handlers={handlers}
-              clusterId={clusterId}
               theme={theme}
               mode={mode}
               units={units}
@@ -143,7 +136,6 @@ export function CityProvider({ children }) {
         {(status === "unsupported" || status === "error") && mode !== "paused" && (
           <div className="city-fallback">
             <WardMap2D
-              clusterId={clusterId}
               units={units}
               variant={theme === "dark" ? "blueprint" : "paper"}
               selectedWardId={selection?.type === "ward" ? selection.id : null}
@@ -163,7 +155,7 @@ export function CityProvider({ children }) {
         <div className="city-stage__veil" />
       </div>
 
-      <CityTooltip hover={mode === "interactive" && status === "ready" ? hover : null} units={units} wards={clusterGeo.wards} />
+      <CityTooltip hover={mode === "interactive" && status === "ready" ? hover : null} units={units} wards={WARDS} />
 
       {children}
     </CityContext.Provider>
@@ -171,11 +163,11 @@ export function CityProvider({ children }) {
 }
 
 /** Mounts the engine (three.js is code-split and only loaded here). */
-export function CityScene({ engineRef, handlers, clusterId, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError }) {
+function CityScene({ engineRef, handlers, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError }) {
   const hostRef = useRef(null);
   const latest = useRef(null);
   useLayoutEffect(() => {
-    latest.current = { clusterId, theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError };
+    latest.current = { theme, mode, units, selection, layer, labels, dispatch, selfId, onReady, onError };
   });
 
   useEffect(() => {
@@ -186,7 +178,6 @@ export function CityScene({ engineRef, handlers, clusterId, theme, mode, units, 
         if (disposed || !hostRef.current) return;
         const p = latest.current;
         engine = new CityEngine(hostRef.current, {
-          clusterId: p.clusterId,
           theme: p.theme,
           mode: p.mode,
           quality: detectQuality(),

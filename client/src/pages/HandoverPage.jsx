@@ -45,20 +45,14 @@ export function HandoverPage() {
     );
   }
 
-  const handleVerify = async (e) => {
+  const handleVerify = (e) => {
     e.preventDefault();
-    const res = await verifyPickupCode(codeInput.trim());
+    const res = verifyPickupCode(codeInput.trim());
     if (!res.ok) {
-      if (res.error) {
-        setErrorMsg(res.error);
-      } else if (res.attempts >= 3) {
+      if (res.attempts >= 3) {
         setErrorMsg("3 wrong attempts. Please call the other unit directly to confirm.");
       } else {
-        setErrorMsg(
-          activeHandover.hasPlaintextCode
-            ? `Incorrect code (${res.attempts}/3). Try ${activeHandover.pickupCode}.`
-            : `Incorrect code (${res.attempts}/3). Check your Telegram Bot for the 4-digit pickup code.`
-        );
+        setErrorMsg(`Incorrect code (${res.attempts}/3). Try ${activeHandover.pickupCode}.`);
       }
     } else {
       setErrorMsg("");

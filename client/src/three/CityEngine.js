@@ -11,7 +11,7 @@
  */
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
-import { DEFAULT_CLUSTER_ID, getClusterGeo } from "../lib/geo";
+import { WARDS, WORLD_BOUNDS, wardAt } from "../lib/geo";
 import { detectQuality, forcedQuality } from "../lib/webgl";
 
 // ---------------------------------------------------------------------------
@@ -123,8 +123,6 @@ export class CityEngine {
     this.qualityForced = Boolean(forcedQuality()); // ?city=high|low pins the tier (useful for QA)
     this.reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     this.mode = opts.mode || "interactive";
-    this.clusterId = opts.clusterId || DEFAULT_CLUSTER_ID;
-    this.geo = getClusterGeo(this.clusterId);
     this.layer = "zones";
     this.labelsText = { ward: "Ward", zone: "Zone", ...(opts.labels || {}) };
 
@@ -192,7 +190,7 @@ export class CityEngine {
   _initScene() {
     const scene = new THREE.Scene();
     this.scene = scene;
-    const b = this.geo.worldBounds;
+    const b = WORLD_BOUNDS;
     this.center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, -(b.minY + b.maxY) / 2);
     this.extent = Math.max(b.maxX - b.minX, b.maxY - b.minY);
 
@@ -290,7 +288,7 @@ export class CityEngine {
   _buildWards() {
     this.wardGroup = new THREE.Group();
     this.scene.add(this.wardGroup);
-    this.geo.wards.forEach((w) => {
+    WARDS.forEach((w) => {
       const shape = new THREE.Shape(w.projected.map(([x, y]) => new THREE.Vector2(x, y)));
       const plateGeo = new THREE.ShapeGeometry(shape);
       plateGeo.rotateX(-Math.PI / 2);
@@ -326,7 +324,7 @@ export class CityEngine {
   // -------------------------------------------------------------------------
   _buildCity() {
     const rnd = mulberry32(20261212);
-    const b = this.geo.worldBounds;
+    const b = WORLD_BOUNDS;
     const theta = 0.21; // grid rotation (rad) — keeps the street grid from looking axis-aligned
     const cos = Math.cos(theta);
     const sin = Math.sin(theta);
@@ -352,8 +350,8 @@ export class CityEngine {
     const vLines = makeLines();
     this.grid = { uLines, vLines, uvToXY, theta };
 
-    // network unit wards → industrial character
-    const industrialWards = this.geo.industrialWards;
+    // network unit wards → industrial character (Bhosari MIDC)
+    const industrialWards = new Set(["w29", "w30", "w33", "w34", "w35", "w36", "w37", "w38"]);
 
     // Active cells (inside a real ward)
     const cells = [];
@@ -365,7 +363,7 @@ export class CityEngine {
         const v0 = vLines[j].p + vLines[j].w / 2;
         const v1 = vLines[j + 1].p - vLines[j + 1].w / 2;
         const [x, y] = uvToXY((u0 + u1) / 2, (v0 + v1) / 2);
-        const ward = this.geo.wardAt(x, y);
+        const ward = wardAt(x, y);
         if (!ward) continue;
         const cell = { i, j, u0, u1, v0, v1, ward };
         cells.push(cell);
@@ -660,7 +658,7 @@ export class CityEngine {
 
   // -------------------------------------------------------------------------
   _viaductCurvePoints() {
-    const b = this.geo.worldBounds;
+    const b = WORLD_BOUNDS;
     const W = b.maxX - b.minX;
     const H = b.maxY - b.minY;
     const at = (fx, fy) => new THREE.Vector2(b.minX + fx * W, b.minY + fy * H);
@@ -956,7 +954,7 @@ export class CityEngine {
     this.container.appendChild(layer);
     this.labelLayer = layer;
 
-    this.wardLabels = this.geo.wards.map((w) => {
+    this.wardLabels = WARDS.map((w) => {
       const el = document.createElement("div");
       el.className = "city-label city-label--ward";
       el.style.setProperty("--c", w.zoneColor);
@@ -1086,7 +1084,7 @@ export class CityEngine {
     }
     const p = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, p)) {
-      const ward = this.geo.wardAt(p.x, -p.z);
+      const ward = wardAt(p.x, -p.z);
       if (ward) return { type: "ward", id: ward.id };
     }
     return null;
@@ -1097,7 +1095,7 @@ export class CityEngine {
     return a.type === b.type && a.id === b.id && a.index === b.index;
   }
 
-  _setHover(hit, fromLabel = false) {
+  _setHover(hit, fromLabel = false, notify = true) {
     if (this._sameHover(hit, this.hover)) return;
     this.hover = hit;
     // building highlight
@@ -1115,7 +1113,12 @@ export class CityEngine {
     this.hoverWardId = wardId || null;
     this._refreshWardVisuals();
     this.renderer.domElement.style.cursor = hit && hit.type !== "ward" ? "pointer" : hit ? "crosshair" : "";
-    this.opts.onHover?.(hit ? { ...hit, wardId, fromLabel } : null);
+    if (notify) this.opts.onHover?.(hit ? { ...hit, wardId, fromLabel } : null);
+  }
+
+  /** Emphasise a unit's marker from outside the canvas (e.g. hovering it in a list). */
+  highlightUnit(id) {
+    this._setHover(id && this.unitMeshes.has(id) ? { type: "unit", id } : null, true, false);
   }
 
   setSelection(sel) {
@@ -1340,16 +1343,10 @@ export class CityEngine {
     this.mode = mode;
     const interactive = mode === "interactive";
     this.controls.enabled = interactive;
-    this.controls.autoRotate = (mode === "ambient" || this.forceAutoOrbit) && !this.reducedMotion;
+    this.controls.autoRotate = mode === "ambient" && !this.reducedMotion;
     if (!interactive) this._setHover(null);
     this.renderer.domElement.style.pointerEvents = interactive ? "auto" : "none";
     this.labelLayer.style.display = interactive ? "" : "none";
-  }
-
-  setAutoOrbit(enabled, speed = 0.42) {
-    this.forceAutoOrbit = Boolean(enabled);
-    this.controls.autoRotateSpeed = speed;
-    this.controls.autoRotate = (this.mode === "ambient" || this.forceAutoOrbit) && !this.reducedMotion;
   }
 
   // -------------------------------------------------------------------------

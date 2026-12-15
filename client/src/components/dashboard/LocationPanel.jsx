@@ -1,8 +1,8 @@
-import { ArrowUpRight, Clock, MapPin, Navigation, Package, X } from "lucide-react";
+import { ArrowUpRight, Clock, MapPin, Navigation, Package, Phone, X } from "lucide-react";
 import { useApp } from "../../context/useApp";
-import { getClusterSeed } from "../../data/mockData";
+import { MOCK_HOLDERS } from "../../data/mockData";
 import { fmt, formatINR } from "../../lib/format";
-import { MATCH_COLORS } from "../../lib/geo";
+import { MATCH_COLORS, WARDS } from "../../lib/geo";
 import { useCity } from "../city/cityContext";
 
 function kindLabel(u, d) {
@@ -57,14 +57,10 @@ function HolderFacts({ h, d, status }) {
 }
 
 export function LocationPanel() {
-  const { t, activeRequest } = useApp();
+  const { t } = useApp();
   const d = t.dash;
   const city = useCity();
-  const { selection, setSelection, units, clusterId, clusterGeo } = city;
-  const wards = clusterGeo?.wards || [];
-  const holders = activeRequest?.holders?.length
-    ? activeRequest.holders
-    : getClusterSeed(clusterId).holders;
+  const { selection, setSelection, units } = city;
 
   // --- unit selected
   if (selection?.type === "unit") {
@@ -116,7 +112,7 @@ export function LocationPanel() {
 
   // --- ward selected
   if (selection?.type === "ward") {
-    const w = wards.find((x) => x.id === selection.id);
+    const w = WARDS.find((x) => x.id === selection.id);
     if (w) {
       const here = units.filter((u) => u.ward?.id === w.id);
       return (
@@ -124,7 +120,7 @@ export function LocationPanel() {
           <header className="location-panel__head">
             <span className="kicker" style={{ "--c": w.zoneColor }}>
               <span className="kicker__dot" />
-              {fmt(d.panel.zoneLine, { authority: clusterGeo?.authority || "MIDC", zone: w.zone })}
+              {fmt(d.panel.zoneLine, { zone: w.zone })}
             </span>
             <button type="button" className="icon-btn" onClick={() => setSelection(null, { fly: false })} aria-label={d.panel.close}>
               <X size={16} />
@@ -155,38 +151,79 @@ export function LocationPanel() {
   // --- default: matched holders
   const byId = Object.fromEntries(units.map((u) => [u.holder?.id, u]));
   return (
-    <section className="float-panel location-panel">
+    <section className="float-panel location-panel holders">
       <header className="location-panel__head">
         <span className="kicker" style={{ "--c": "#F28C28" }}>
           <Package size={13} />
           {d.panel.nearby}
         </span>
+        <span className="demo-tag">{d.hero.demo}</span>
       </header>
       <p className="muted small">{d.panel.nearbySub}</p>
-      <ul className="unit-list">
-        {holders.map((h, i) => {
+      <ol className="holder-list">
+        {MOCK_HOLDERS.map((h, i) => {
           const u = byId[h.id];
+          const color = h.isOpen ? MATCH_COLORS[h.matchType] : MATCH_COLORS.closed;
+          const status = u?.waveStatus;
+          const terms =
+            h.defaultTerms.type === "lend"
+              ? fmt(d.panel.lend, { days: h.defaultTerms.returnDays })
+              : fmt(d.panel.sell, { price: formatINR(h.defaultTerms.price) });
+          const active = selection?.type === "unit" && u && selection.id === u.id;
           return (
-            <li key={h.id}>
-              <button type="button" onClick={() => u && setSelection({ type: "unit", id: u.id })}>
-                <span className="unit-list__rank" style={{ "--c": h.isOpen ? MATCH_COLORS[h.matchType] : MATCH_COLORS.closed }}>
-                  {i + 1}
+            <li key={h.id} className={`holder ${h.isOpen ? "" : "is-closed"} ${active ? "is-active" : ""}`} style={{ "--c": color }}>
+              <button
+                type="button"
+                className="holder__main"
+                onClick={() => u && setSelection({ type: "unit", id: u.id })}
+                onMouseEnter={() => u && city.api?.highlight?.(u.id)}
+                onMouseLeave={() => city.api?.highlight?.(null)}
+              >
+                <span className="holder__rank mono">{String(i + 1).padStart(2, "0")}</span>
+                <span className="holder__body">
+                  <span className="holder__name">{h.unitName}</span>
+                  <span className="holder__part mono">{h.partListed}</span>
+                  <span className="holder__why">
+                    <i className="holder__match">{h.matchType}</i>
+                    {d.panel.why[h.matchType] || ""}
+                  </span>
                 </span>
-                <span className="unit-list__name">
-                  {h.unitName}
-                  <small>
-                    {h.partListed} · {h.matchType}
+                <span className="holder__dist">
+                  <b className="mono">{h.distanceKm}</b>
+                  <small>km</small>
+                  <small className="mono">
+                    <Clock size={10} /> {h.travelMin}′
                   </small>
                 </span>
-                <span className="unit-list__meta">
-                  <Clock size={12} />
-                  {h.travelMin}′
-                </span>
               </button>
+              <div className="holder__facts">
+                <span className={`holder__avail ${h.isOpen ? "is-open" : ""}`}>
+                  <span className={`status-dot ${h.isOpen ? "is-on" : "is-off"}`} />
+                  {fmt(d.panel.inStock, { n: h.quantity })} · {h.isOpen ? d.panel.openNow : d.panel.closedNow}
+                </span>
+                <span>{terms}</span>
+                <span>
+                  {status ? (
+                    <span className={`wave-pill wave-pill--${status}`}>{d.monitor.status[status] || status}</span>
+                  ) : (
+                    h.replyBadge
+                  )}
+                </span>
+              </div>
+              <div className="holder__actions">
+                <button type="button" onClick={() => u && setSelection({ type: "unit", id: u.id })} disabled={!u}>
+                  <Navigation size={13} /> {d.panel.locate}
+                </button>
+                {h.phone && (
+                  <a href={`tel:${h.phone.replace(/\s/g, "")}`}>
+                    <Phone size={13} /> {d.panel.call}
+                  </a>
+                )}
+              </div>
             </li>
           );
         })}
-      </ul>
+      </ol>
     </section>
   );
 }

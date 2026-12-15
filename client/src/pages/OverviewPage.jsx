@@ -7,23 +7,20 @@ import { LocationPanel } from "../components/dashboard/LocationPanel";
 import { MapDock } from "../components/dashboard/MapDock";
 import { ActivityPanel, AlertsPanel, LoansPanel, StockHealthPanel } from "../components/dashboard/OpsPanels";
 import { useClusterData } from "../components/dashboard/useClusterData";
-import { LiveClock, MiniBars, RingGauge, SectionHeading, StatCard } from "../components/dashboard/widgets";
+import { MiniBars, RingGauge, SectionHeading, StatCard } from "../components/dashboard/widgets";
 import { useApp } from "../context/useApp";
-import { getClusterSeed } from "../data/mockData";
+import "../styles/overview-v2.css";
+import { MOCK_HOLDERS } from "../data/mockData";
 import { fmt, plural } from "../lib/format";
-import { MAP_LAYERS } from "../lib/geo";
+import { GEO_SOURCE, MAP_LAYERS, WARDS } from "../lib/geo";
 
 export function OverviewPage() {
-  const { t, stock, activeRequest, waveState, clusterId } = useApp();
+  const { t, stock, activeRequest, waveState } = useApp();
   const city = useCity();
   const navigate = useNavigate();
   const { isFactory, alerts, activity, kpis } = useClusterData();
   const d = t.dash;
   const [mapLayer, setMapLayer] = useState("network");
-  const clusterGeo = city.clusterGeo;
-  const clusterHolders = activeRequest?.holders?.length
-    ? activeRequest.holders
-    : getClusterSeed(clusterId).holders;
 
   // Wash the city out as content scrolls over it (drives --ov-scroll for the veil).
   useEffect(() => {
@@ -51,33 +48,63 @@ export function OverviewPage() {
   };
 
   const waveEntries = Object.entries(waveState?.statuses || {});
+  // most urgent first: overdue loans and open breakdowns, then due-soon items
+  const toneRank = { danger: 0, warning: 1 };
+  const urgent = alerts.filter((a) => a.tone in toneRank && a.to).sort((x, y) => toneRank[x.tone] - toneRank[y.tone]);
+  const sel = city.selection;
+  const viewingLabel =
+    sel?.type === "unit"
+      ? city.units.find((u) => u.id === sel.id)?.name || d.hero.whole
+      : sel?.type === "ward"
+        ? `${d.ward} ${WARDS.find((w) => w.id === sel.id)?.num ?? ""}`
+        : d.hero.whole;
   const layerLabels = { network: d.map.layerNetwork, stock: d.map.layerStock, response: d.map.layerResponse };
 
   return (
     <div className="overview">
       {/* ------------------------------------------------ STAGE: city is the hero */}
       <section className="stage" aria-labelledby="overview-title">
-        <div className="stage__copy">
-          <div className="eyebrow">{fmt(d.hero.eyebrow, { cluster: clusterGeo.name })}</div>
-          <h1 id="overview-title" className="display-1">
-            {fmt(d.hero.titleA, { units: kpis.unitsOnMap, wards: kpis.wardsCovered })}
-            <span className="hl">{d.hero.titleB}</span>
-          </h1>
-          <p className="lede">{isFactory ? d.hero.bodyFactory : d.hero.bodyDealer}</p>
-          <div className="stage__ctas">
-            <button
-              type="button"
-              className="btn-pill btn-pill--primary"
-              onClick={() => navigate(isFactory ? "/app/line-down" : "/app/requests")}
-            >
-              {isFactory ? <AlertTriangle size={16} /> : <Radio size={16} />}
-              {isFactory ? d.hero.ctaFactory : d.hero.ctaDealer}
-              {!isFactory && kpis.pendingRequests > 0 && <span className="btn-pill__count">{kpis.pendingRequests}</span>}
-            </button>
-            <button type="button" className="btn-pill btn-pill--ghost" onClick={() => navigate("/app/monitor")}>
-              <Activity size={16} />
-              {d.hero.ctaMonitor}
-            </button>
+        <div className="stage__copy hmi">
+          <div className="hmi__strip mono">
+            <span className="hmi__led" aria-hidden="true" />
+            {d.hero.network}
+            <span className="demo-tag">{d.hero.demo}</span>
+          </div>
+          <div className="hmi__inner">
+            <h1 id="overview-title" className="hmi__title">
+              {d.hero.titleB}
+            </h1>
+            <dl className="hmi__readouts">
+              <div>
+                <dt className="mono">{d.hero.home}</dt>
+                <dd>{d.hero.homeName}</dd>
+              </div>
+              <div className={city.selection ? "is-sel" : ""}>
+                <dt className="mono">{d.hero.viewing}</dt>
+                <dd title={viewingLabel}>{viewingLabel}</dd>
+              </div>
+              <div>
+                <dt className="mono">{d.map.eyebrow}</dt>
+                <dd>
+                  {plural(kpis.unitsOnMap, d.map.unitOne, d.map.units)} · {plural(kpis.wardsCovered, d.map.wardOne, d.map.wards)}
+                </dd>
+              </div>
+            </dl>
+            <div className="hmi__ctas">
+              <button
+                type="button"
+                className="hmi__btn hmi__btn--go"
+                onClick={() => navigate(isFactory ? "/app/line-down" : "/app/requests")}
+              >
+                {isFactory ? <AlertTriangle size={14} /> : <Radio size={14} />}
+                {isFactory ? d.hero.ctaFactory : d.hero.ctaDealer}
+                {!isFactory && kpis.pendingRequests > 0 && <span className="btn-pill__count">{kpis.pendingRequests}</span>}
+              </button>
+              <button type="button" className="hmi__btn" onClick={() => navigate("/app/monitor")}>
+                <Activity size={14} />
+                {d.hero.ctaMonitor}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -90,58 +117,67 @@ export function OverviewPage() {
         </div>
 
         <div className="stage__stats">
-          <StatCard
-            icon={Target}
-            label={d.stats.solved}
-            value={kpis.breakdownsSolved}
-            sub={d.stats.solvedSub}
-            accent="#F28C28"
-            delay={0}
-          />
-          <StatCard
-            icon={Clock3}
-            label={d.stats.downtime}
-            value={kpis.medianDowntimeMin}
-            suffix={d.stats.min}
-            sub={d.stats.downtimeSub}
-            accent="#2864C5"
-            delay={80}
-          />
-          <StatCard
-            icon={Activity}
-            label={d.stats.fill}
-            value={kpis.clusterFillRate}
-            suffix="%"
-            sub={d.stats.fillSub}
-            accent="#23B8A4"
-            chart={<RingGauge value={kpis.clusterFillRate} color="#23B8A4" />}
-            delay={160}
-          />
-          <StatCard
-            icon={Award}
-            label={d.stats.credits}
-            value={kpis.credits}
-            sub={fmt(d.stats.creditsSub, { score: kpis.trust })}
-            accent="#A69AE8"
-            chart={<RingGauge value={kpis.trust} color="#A69AE8" />}
-            delay={240}
-          />
-          <StatCard
-            icon={Boxes}
-            label={d.stats.stock}
-            value={kpis.sharedItems}
-            suffix={`/${kpis.totalItems}`}
-            sub={fmt(d.stats.stockSub, { shared: kpis.sharedItems, total: kpis.totalItems })}
-            accent="#51BD83"
-            chart={
-              <MiniBars
-                values={stock.map((s) => s.quantity)}
-                colors={stock.map((s) => (s.shared ? "#51BD83" : "#9AA6BC"))}
-                title={stock.map((s) => `${s.partKey.code}: ${s.quantity}`).join(", ")}
+          <div className="stats-group stats-group--primary">
+            <div className="stats-group__head">
+              <span className="mono">{d.hero.primary}</span>
+              <span className="demo-tag" title={d.hero.demoNote}>
+                {d.hero.demo}
+              </span>
+            </div>
+            <div className="stats-group__grid">
+              <StatCard icon={Target} label={d.stats.solved} value={kpis.breakdownsSolved} sub={d.stats.solvedSub} accent="#F28C28" delay={0} />
+              <StatCard
+                icon={Clock3}
+                label={d.stats.downtime}
+                value={kpis.medianDowntimeMin}
+                suffix={d.stats.min}
+                sub={d.stats.downtimeSub}
+                accent="#2864C5"
+                delay={80}
               />
-            }
-            delay={320}
-          />
+              <StatCard
+                icon={Activity}
+                label={d.stats.fill}
+                value={kpis.clusterFillRate}
+                suffix="%"
+                sub={d.stats.fillSub}
+                accent="#23B8A4"
+                chart={<RingGauge value={kpis.clusterFillRate} color="#23B8A4" />}
+                delay={160}
+              />
+            </div>
+          </div>
+          <div className="stats-group stats-group--secondary">
+            <div className="stats-group__head">
+              <span className="mono">{d.hero.secondary}</span>
+            </div>
+            <div className="stats-group__grid">
+              <StatCard
+                icon={Award}
+                label={d.stats.credits}
+                value={kpis.credits}
+                sub={fmt(d.stats.creditsSub, { score: kpis.trust })}
+                accent="#A69AE8"
+                delay={240}
+              />
+              <StatCard
+                icon={Boxes}
+                label={d.stats.stock}
+                value={kpis.sharedItems}
+                suffix={`/${kpis.totalItems}`}
+                sub={fmt(d.stats.stockSub, { shared: kpis.sharedItems, total: kpis.totalItems })}
+                accent="#51BD83"
+                chart={
+                  <MiniBars
+                    values={stock.map((s) => s.quantity)}
+                    colors={stock.map((s) => (s.shared ? "#51BD83" : "#9AA6BC"))}
+                    title={stock.map((s) => `${s.partKey.code}: ${s.quantity}`).join(", ")}
+                  />
+                }
+                delay={320}
+              />
+            </div>
+          </div>
         </div>
       </section>
 
@@ -165,7 +201,6 @@ export function OverviewPage() {
                 ))}
               </div>
               <WardMap2D
-                clusterId={clusterId}
                 units={city.units}
                 layer={mapLayer}
                 variant="paper"
@@ -177,12 +212,7 @@ export function OverviewPage() {
               <div className="map-panel__foot mono">{d.map.clickHint}</div>
             </div>
             <div className="map-panel__side">
-              <SectionHeading
-                eyebrow={d.map.eyebrow}
-                title={d.map.title}
-                highlight={d.map.titleB}
-                body={fmt(d.map.body, { cluster: clusterGeo.shortName, authority: clusterGeo.authority })}
-              />
+              <SectionHeading eyebrow={d.map.eyebrow} title={d.map.title} highlight={d.map.titleB} body={d.map.body} />
               <h4 className="map-panel__listtitle">{d.map.listTitle}</h4>
               <ul className="loc-list">
                 {city.units.map((u) => (
@@ -199,8 +229,8 @@ export function OverviewPage() {
                 ))}
               </ul>
               <p className="source-note">
-                <a href={clusterGeo.geoSource.url} target="_blank" rel="noreferrer">
-                  {clusterGeo.geoSource.label} · {d.map.source}
+                <a href={GEO_SOURCE.url} target="_blank" rel="noreferrer">
+                  {d.map.source}
                 </a>
               </p>
             </div>
@@ -233,7 +263,7 @@ export function OverviewPage() {
                   {waveEntries.length > 0 && (
                     <ul className="wave-row">
                       {waveEntries.map(([id, st]) => {
-                        const h = clusterHolders.find((x) => x.id === id);
+                        const h = MOCK_HOLDERS.find((x) => x.id === id);
                         return (
                           <li key={id} className={`wave-pill wave-pill--${st}`} title={h?.unitName}>
                             {h?.unitName.split(" ")[0]} · {d.monitor.status[st] || st}
@@ -266,6 +296,28 @@ export function OverviewPage() {
 
       {/* ------------------------------------------------ OPERATIONS */}
       <section className="sheet">
+        <div className="sheet__inner urgent" aria-live="polite">
+          <div className="urgent__head">
+            <span className={`status-dot ${urgent.length ? "is-alert" : "is-on"}`} />
+            <b>{d.ops.urgent}</b>
+            {urgent.length > 0 && <span className="urgent__count mono">{urgent.length}</span>}
+          </div>
+          {urgent.length === 0 ? (
+            <p className="muted small">{d.ops.urgentNone}</p>
+          ) : (
+            <ul className="urgent__list">
+              {urgent.map((a) => (
+                <li key={a.id} className={`urgent__item urgent__item--${a.tone}`}>
+                  <button type="button" onClick={() => navigate(a.to)}>
+                    <span className="urgent__title">{a.title}</span>
+                    {a.meta && <span className="urgent__meta mono">{a.meta}</span>}
+                    <ArrowRight size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="sheet__inner ops-grid">
           <div className="ops-grid__col">
             <AlertsPanel alerts={alerts} />
@@ -276,34 +328,6 @@ export function OverviewPage() {
         </div>
       </section>
 
-      {/* ------------------------------------------------ LIVE BLUEPRINT teaser */}
-      <section className="sheet">
-        <div className="sheet__inner">
-          <div className="blueprint-teaser">
-            <div className="blueprint-teaser__copy">
-              <div className="eyebrow eyebrow--light">{d.live.eyebrow}</div>
-              <h2 className="display-2">
-                {clusterGeo.shortName}, <span className="hl">{d.live.titleB}</span>
-              </h2>
-              <p className="lede">{d.live.body}</p>
-              <button type="button" className="btn-pill btn-pill--primary" onClick={() => navigate("/app/monitor")}>
-                {d.live.open} <ArrowRight size={15} />
-              </button>
-            </div>
-            <div className="blueprint-teaser__map">
-              <WardMap2D clusterId={clusterId} units={city.units} variant="blueprint" decorative showDispatch />
-              <div className="blueprint-teaser__clock">
-                <small className="mono">{d.live.ist}</small>
-                <LiveClock />
-                <span className="mono small">
-                  <span className="status-dot is-on" /> {plural(kpis.unitsOnMap, d.map.unitOne, d.map.units)} ·{" "}
-                  {plural(kpis.wardsCovered, d.map.wardOne, d.map.wards)}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

@@ -1,25 +1,18 @@
 import { useEffect, useState } from "react";
-import { useApp } from "../context/useApp";
 import { BrandLogo } from "./BrandLogo";
 
 export function IntroSplash() {
-  const { setIntroDone } = useApp();
   const [fading, setFading] = useState(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = setTimeout(() => {
-      setFading(true);
-    }, 950);
-    const doneTimer = setTimeout(() => {
-      setDone(true);
-      setIntroDone(true);
-    }, 1340);
+    const fadeTimer = setTimeout(() => setFading(true), 1050);
+    const doneTimer = setTimeout(() => setDone(true), 1420);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
     };
-  }, [setIntroDone]);
+  }, []);
 
   if (done) return null;
 
@@ -30,14 +23,14 @@ export function IntroSplash() {
         position: "fixed",
         inset: 0,
         zIndex: 9999,
-        background: "#060913",
+        background: "#0B1428",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
         gap: "20px",
         opacity: fading ? 0 : 1,
-        transform: fading ? "scale(1.04)" : "scale(1)",
+        transform: fading ? "scale(1.03)" : "scale(1)",
         transition: "opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1), transform 0.36s cubic-bezier(0.16, 1, 0.3, 1)",
         pointerEvents: fading ? "none" : "auto",
       }}
@@ -51,8 +44,8 @@ export function IntroSplash() {
             height: "84px",
             borderRadius: "9999px",
             border: "1.5px solid transparent",
-            borderTopColor: "#22d3ee",
-            borderRightColor: "rgba(249, 115, 22, 0.65)",
+            borderTopColor: "#55B9EF",
+            borderRightColor: "rgba(242, 140, 40, 0.65)",
           }}
         />
         <BrandLogo size={58} />
@@ -97,7 +90,7 @@ export function IntroSplash() {
           style={{
             width: "100%",
             height: "100%",
-            background: "linear-gradient(90deg, #f97316, #22d3ee)",
+            background: "linear-gradient(90deg, #F28C28, #55B9EF)",
           }}
         />
       </div>
