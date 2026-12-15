@@ -17,26 +17,42 @@ async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
     finalHeaders["Content-Type"] = "application/json";
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    credentials: "include",
-    headers: finalHeaders,
-    body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      credentials: "include",
+      headers: finalHeaders,
+      body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("Cannot reach SpareLink backend server. Please make sure the server is running.");
+  }
 
   const text = await res.text();
-  let data;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = { error: text };
+  let data = null;
+  let isJson = false;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+      isJson = true;
+    } catch {
+      data = { error: text };
+    }
   }
 
   if (!res.ok) {
+    if (res.status >= 502) {
+      throw new Error("Cannot reach SpareLink backend server. Please make sure the server is running.");
+    }
     const err = new Error(data?.error || `Request failed (${res.status})`);
     err.status = res.status;
     err.data = data;
     throw err;
+  }
+
+  if (text && !isJson) {
+    throw new Error("Backend server is not connected or returned an invalid response.");
   }
 
   return data;

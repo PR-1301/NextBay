@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Camera,
   Check,
+  FileSpreadsheet,
   Mic,
   Minus,
   Plus,
@@ -17,7 +18,7 @@ import { SAMPLE_SCAN_ROWS } from "../data/mockData";
 import { api, compressImageToJpegBase64 } from "../lib/api";
 
 export function StockPage() {
-  const { stock, setStock, saveScannedStock, authMode, t } = useApp();
+  const { user, stock, setStock, saveScannedStock, syncClusterData, authMode, t } = useApp();
   const [query, setQuery] = useState("");
   const [listening, setListening] = useState(false);
 
@@ -26,12 +27,14 @@ export function StockPage() {
   const [scanStep, setScanStep] = useState("upload"); // 'upload' | 'scanning' | 'review'
   const [scanRows, setScanRows] = useState(SAMPLE_SCAN_ROWS);
   const [editingId, setEditingId] = useState(null);
+  const [scanError, setScanError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const filteredStock = stock.filter(
     (item) =>
       item.cleanedName.toLowerCase().includes(query.toLowerCase()) ||
       item.rawText.toLowerCase().includes(query.toLowerCase()) ||
-      item.partKey.code.toLowerCase().includes(query.toLowerCase())
+      (item.partKey?.code || "").toLowerCase().includes(query.toLowerCase())
   );
 
   const allShared = stock.length > 0 && stock.every((s) => s.shared);
@@ -40,7 +43,9 @@ export function StockPage() {
     const next = !allShared;
     setStock((prev) => prev.map((item) => ({ ...item, shared: next })));
     if (authMode === "live") {
-      api.shareAllStock(next).catch(() => {});
+      api.shareAllStock(next).catch(() => {
+        syncClusterData(user?.unit?.clusterId);
+      });
     }
   };
 
@@ -51,7 +56,9 @@ export function StockPage() {
       prev.map((item) => (item.id === id ? { ...item, shared: !item.shared } : item))
     );
     if (authMode === "live") {
-      api.updateStock(id, { shared: nextShared }).catch(() => {});
+      api.updateStock(id, { shared: nextShared }).catch(() => {
+        syncClusterData(user?.unit?.clusterId);
+      });
     }
   };
 
@@ -71,7 +78,9 @@ export function StockPage() {
       )
     );
     if (authMode === "live") {
-      api.updateStock(id, { quantity: nextQty }).catch(() => {});
+      api.updateStock(id, { quantity: nextQty }).catch(() => {
+        syncClusterData(user?.unit?.clusterId);
+      });
     }
   };
 
@@ -91,10 +100,35 @@ export function StockPage() {
     }, 1500);
   };
 
+  const mapApiRowToReview = (row, idx) => {
+    const code = row.partKey?.code || "";
+    const confidence = typeof row.confidence === "number" ? row.confidence : 0.9;
+    return {
+      id: `scan-${Date.now()}-${idx}`,
+      rawText: row.rawText || row.cleanedName || "",
+      cleanedName: row.cleanedName || row.rawText || "Spare Part",
+      correctedCode: code,
+      quantity: Number(row.quantity) || 1,
+      unit: row.unit || "pcs",
+      confidence,
+      doubtful: confidence < 0.8,
+      suggestions: code ? [code] : [],
+      resolved: confidence >= 0.8,
+      partKey: row.partKey || {
+        category: "General",
+        code,
+        dimensions: "",
+        variant: "",
+        brand: "Generic",
+      },
+    };
+  };
+
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    setScanError("");
     if (authMode !== "live") {
       startSimulatedScan();
       return;
@@ -103,26 +137,44 @@ export function StockPage() {
     try {
       const compressed = await compressImageToJpegBase64(file, 1600, 0.84);
       const res = await api.scanStock(compressed);
-      const rows = (res.rows || []).map((row, idx) => ({
-        id: `scan-${Date.now()}-${idx}`,
-        rawText: row.rawText || row.cleanedName || "",
-        cleanedName: row.cleanedName || row.rawText || "Spare Part",
-        correctedCode: row.partKey?.code || "",
-        quantity: Number(row.quantity) || 1,
-        unit: row.unit || "pcs",
-        confidence: row.confidence ?? 0.9,
-        doubtful: (row.confidence ?? 0.9) < 0.8,
-        resolved: false,
-        partKey: row.partKey,
-      }));
+      const rows = (res.rows || []).map(mapApiRowToReview);
       if (rows.length === 0) {
-        startSimulatedScan();
+        setScanError("No part rows detected in image.");
+        setScanStep("upload");
         return;
       }
       setScanRows(rows);
       setScanStep("review");
-    } catch {
+    } catch (err) {
+      setScanError(err?.message || "Image scan failed.");
+      setScanStep("upload");
+    }
+  };
+
+  const handleSpreadsheetUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setScanError("");
+    setScanOpen(true);
+    if (authMode !== "live") {
       startSimulatedScan();
+      return;
+    }
+    setScanStep("scanning");
+    try {
+      const res = await api.importStockFile(file);
+      const rows = (res.rows || []).map(mapApiRowToReview);
+      if (rows.length === 0) {
+        setScanError("Spreadsheet had no valid part rows.");
+        setScanStep("upload");
+        return;
+      }
+      setScanRows(rows);
+      setScanStep("review");
+    } catch (err) {
+      setScanError(err?.message || "Spreadsheet import failed.");
+      setScanStep("upload");
     }
   };
 
@@ -145,32 +197,41 @@ export function StockPage() {
   };
 
   const saveScannedRows = async () => {
-    const newItems = scanRows.map((row, idx) => ({
-      id: `stk-scan-${Date.now()}-${idx}`,
-      rawText: row.rawText,
-      cleanedName: row.cleanedName,
-      partKey: {
-        category: row.correctedCode.startsWith("B-")
-          ? "V-Belt"
-          : row.correctedCode.includes("×")
-            ? "Oil Seal"
-            : row.correctedCode.startsWith("LC")
-              ? "Contactor"
-              : "Bearing",
-        code: row.correctedCode,
-        dimensions: "Standard",
-        variant: "Standard",
-        brand: "Generic",
-      },
-      quantity: row.quantity,
-      unit: row.unit,
-      lastUpdated: "Just now",
-      daysAgo: 0,
-      shared: false, // Starts private by default
-    }));
-    await saveScannedStock(newItems);
-    setScanOpen(false);
-    setScanStep("upload");
+    setSaving(true);
+    setScanError("");
+    try {
+      const newItems = scanRows.map((row, idx) => ({
+        id: `stk-scan-${Date.now()}-${idx}`,
+        rawText: row.rawText,
+        cleanedName: row.cleanedName,
+        partKey: row.partKey || {
+          category: row.correctedCode.startsWith("B-")
+            ? "V-Belt"
+            : row.correctedCode.includes("×")
+              ? "Oil Seal"
+              : row.correctedCode.startsWith("LC")
+                ? "Contactor"
+                : "Bearing",
+          code: row.correctedCode,
+          dimensions: "Standard",
+          variant: "Standard",
+          brand: "Generic",
+        },
+        quantity: row.quantity,
+        unit: row.unit,
+        lastUpdated: "Just now",
+        daysAgo: 0,
+        shared: false, // Starts private by default
+      }));
+      await saveScannedStock(newItems);
+      setScanOpen(false);
+      setScanStep("upload");
+    } catch (err) {
+      setScanError(err?.message || "Failed to save scanned items.");
+      setScanStep("upload");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -199,9 +260,15 @@ export function StockPage() {
             <Share2 size={16} color={allShared ? "#51BD83" : "currentColor"} />
             <span>{allShared ? t.stock.unshareAll : t.stock.shareAll}</span>
           </button>
+          <label className="btn-secondary" style={{ cursor: "pointer" }}>
+            <FileSpreadsheet size={16} color="#55B9EF" />
+            <span>Import CSV / Excel</span>
+            <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
+          </label>
           <button
             type="button"
             onClick={() => {
+              setScanError("");
               setScanStep("upload");
               setScanOpen(true);
             }}
@@ -418,6 +485,25 @@ export function StockPage() {
 
             {scanStep === "upload" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {scanError && (
+                  <div
+                    role="alert"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "10px 14px",
+                      borderRadius: "12px",
+                      background: "rgba(239, 90, 90, 0.14)",
+                      border: "1px solid rgba(239, 90, 90, 0.35)",
+                      color: "#fca5a5",
+                      fontSize: "0.86rem",
+                    }}
+                  >
+                    <AlertCircle size={16} />
+                    <span>{scanError}</span>
+                  </div>
+                )}
                 <div
                   style={{
                     border: "1.5px dashed rgba(85, 185, 239, 0.35)",
@@ -439,6 +525,11 @@ export function StockPage() {
                       <Camera size={16} />
                       <span>{t.stock.choosePhoto}</span>
                       <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+                    </label>
+                    <label className="btn-secondary" style={{ cursor: "pointer" }}>
+                      <FileSpreadsheet size={16} />
+                      <span>Choose CSV / Excel</span>
+                      <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
                     </label>
                     <button type="button" onClick={startSimulatedScan} className="btn-primary">
                       <span>{t.stock.useSample}</span>
@@ -559,9 +650,9 @@ export function StockPage() {
                       </div>
                     )}
 
-                    {row.doubtful && (
+                    {row.doubtful && (row.suggestions || []).length > 0 && (
                       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
-                        {row.suggestions.map((sug) => (
+                        {(row.suggestions || []).map((sug) => (
                           <button
                             key={sug}
                             type="button"
@@ -589,9 +680,9 @@ export function StockPage() {
                   <button type="button" onClick={() => setScanOpen(false)} className="btn-secondary">
                     {t.stock.cancel}
                   </button>
-                  <button type="button" onClick={saveScannedRows} className="btn-primary">
+                  <button type="button" onClick={saveScannedRows} disabled={saving} className="btn-primary">
                     <Check size={16} />
-                    <span>{t.stock.saveStock}</span>
+                    <span>{saving ? "Saving..." : t.stock.saveStock}</span>
                   </button>
                 </div>
               </div>

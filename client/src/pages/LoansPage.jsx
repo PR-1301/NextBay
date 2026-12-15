@@ -16,21 +16,22 @@ export function LoansPage() {
     return "#55B9EF";
   };
 
-  const handleMarkReturned = (id) => {
+  const handleMarkReturned = async (id) => {
     setLoans((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status: "Settled", daysLeft: 0 } : l))
     );
-    returnLoan(id);
+    await returnLoan(id);
   };
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
     if (!payingLoan) return;
     const targetId = payingLoan.id;
+    const amountPaid = (payingLoan.agreedPrice || 0) + (payingLoan.lendingFee || 0);
     setLoans((prev) =>
       prev.map((l) => (l.id === targetId ? { ...l, status: "Settled", daysLeft: 0 } : l))
     );
-    settleLoan(targetId);
     setPayingLoan(null);
+    await settleLoan(targetId, { amountPaid });
   };
 
   return (

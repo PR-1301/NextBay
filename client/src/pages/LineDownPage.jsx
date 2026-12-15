@@ -18,6 +18,7 @@ import { useApp } from "../context/useApp";
 export function LineDownPage() {
   const {
     user,
+    authMode,
     t,
     stock,
     activeRequest,
@@ -34,17 +35,25 @@ export function LineDownPage() {
   const [queryText, setQueryText] = useState("6205 bearing");
   const [qty, setQty] = useState(1);
   const [machine, setMachine] = useState(user?.unit?.machines?.[0] || "Lathe Line 2");
-  const [selectedHolderId, setSelectedHolderId] = useState("h-1");
-  const [checkedIds, setCheckedIds] = useState(["h-1", "h-2", "h-3"]);
+  const [selectedHolderId, setSelectedHolderId] = useState(
+    () => activeRequest?.holders?.[0]?.id || "h-1"
+  );
+  const [checkedIds, setCheckedIds] = useState(() =>
+    (activeRequest?.holders || []).length > 0
+      ? activeRequest.holders.slice(0, 3).map((h) => h.id)
+      : ["h-1", "h-2", "h-3"]
+  );
   const [countdown, setCountdown] = useState(298);
 
   // Check if unit already has matching part in own stock
-  const ownStockMatch = stock.find(
-    (s) =>
-      s.quantity > 0 &&
-      (s.cleanedName.toLowerCase().includes(queryText.toLowerCase().split(" ")[0]) ||
-        s.partKey.code.toLowerCase().includes(queryText.toLowerCase().split(" ")[0]))
-  );
+  const ownStockMatch =
+    activeRequest?.ownStockMatch ||
+    stock.find(
+      (s) =>
+        s.quantity > 0 &&
+        (s.cleanedName.toLowerCase().includes(queryText.toLowerCase().split(" ")[0]) ||
+          (s.partKey?.code || "").toLowerCase().includes(queryText.toLowerCase().split(" ")[0]))
+    );
 
   useEffect(() => {
     if (!waveState.active || waveState.winningHolder) return;
@@ -60,28 +69,39 @@ export function LineDownPage() {
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   };
 
-  const handleConfirmPart = (e) => {
+  const handleConfirmPart = async (e) => {
     e.preventDefault();
-    startLineDown({
-      rawQuery: queryText,
-      partKey: {
-        category: "Bearing",
-        code: "6205",
-        dimensions: "25 × 52 × 15 mm",
-        variant: "2RS",
-      },
-      quantity: qty,
-      machine,
-    });
     setView("matching");
-    setTimeout(() => {
+    try {
+      const [req] = await Promise.all([
+        startLineDown({
+          rawQuery: queryText,
+          quantity: qty,
+          machine,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 650)),
+      ]);
+      const nextHolders = req?.holders || [];
+      if (nextHolders.length > 0) {
+        setSelectedHolderId(nextHolders[0].id);
+        setCheckedIds(nextHolders.slice(0, 3).map((h) => h.id));
+      } else {
+        setSelectedHolderId(null);
+        setCheckedIds([]);
+      }
       setView("matches");
-    }, 850);
+    } catch {
+      setView("describe");
+    }
   };
 
-  const handleAcceptWinner = (holder) => {
-    acceptOffer(holder);
-    navigate("/app/handover");
+  const handleAcceptWinner = async (holder) => {
+    try {
+      await acceptOffer(holder);
+      navigate("/app/handover");
+    } catch {
+      /* keep user on matches view if acceptOffer fails */
+    }
   };
 
   if (view === "trigger") {
@@ -478,7 +498,7 @@ export function LineDownPage() {
       <div className="matches-grid" style={{ display: "grid", gap: "20px", alignItems: "start" }}>
         <div>
           <LeafletMap
-            center={[user?.unit?.lat || 18.6298, user?.unit?.lng || 73.8412]}
+            center={[user?.unit?.lat || 21.1102, user?.unit?.lng || 78.9939]}
             zoom={14}
             holders={holders}
             selectedHolderId={selectedHolderId}
@@ -515,10 +535,10 @@ export function LineDownPage() {
                   )}
                 </div>
 
-                {!waveState.winningHolder && (
+                {!waveState.winningHolder && authMode === "demo" && (
                   <button
                     type="button"
-                    onClick={() => simulateHolderYes("h-1")}
+                    onClick={() => simulateHolderYes(selectedHolderId || holders[0]?.id)}
                     className="btn-secondary"
                     style={{ width: "100%", borderColor: "rgba(85, 185, 239,0.4)", color: "var(--brand-accent)" }}
                   >

@@ -2013,6 +2013,83 @@
   color: var(--s-muted);
   font-weight: 500;
 }
+.sx-field__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--s-muted);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.sx-field__toggle:hover {
+  color: var(--s-text);
+}
+.sx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--s-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.sx-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--s-accent);
+  cursor: pointer;
+}
+.sx-auth__error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #ef4444 40%, transparent);
+  background: color-mix(in srgb, #ef4444 10%, transparent);
+  color: #ef4444;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.sx-auth__dealer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--s-border);
+  background: color-mix(in srgb, var(--s-surface) 70%, transparent);
+}
+.sx-role.is-open {
+  border-color: var(--s-accent);
+}
+.sx-role--dealer-opt {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 10px 12px;
+}
+.sx-role__meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sx-role__meta b {
+  font-size: 0.86rem;
+  color: var(--s-text);
+}
+.sx-role__meta small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--s-muted);
+}
 .sx-otp {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

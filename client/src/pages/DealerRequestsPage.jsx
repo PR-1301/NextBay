@@ -9,7 +9,13 @@ export function DealerRequestsPage() {
   const [price, setPrice] = useState(520);
   const [returnDays, setReturnDays] = useState(7);
 
-  const handleConfirmReply = (id, replyType) => {
+  const handleConfirmReply = async (id, replyType) => {
+    const termsObj =
+      replyType === "yes"
+        ? mode === "sell"
+          ? { type: "sell", price }
+          : { type: "lend", returnDays }
+        : null;
     setIncomingAlerts((prev) =>
       prev.map((a) =>
         a.id === id
@@ -29,14 +35,9 @@ export function DealerRequestsPage() {
       )
     );
     setReplyingId(null);
-    respondToIncomingAlert(id, {
+    await respondToIncomingAlert(id, {
       status: replyType,
-      offeredTerms:
-        replyType === "yes"
-          ? mode === "sell"
-            ? { type: "sell", price }
-            : { type: "lend", returnDays }
-          : null,
+      offeredTerms: termsObj,
     });
   };
 

@@ -1,47 +1,97 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Building2, Check, MapPin, Phone, ShieldCheck, Store } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Building2,
+  Check,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  MapPin,
+  Phone,
+  Store,
+  User,
+} from "lucide-react";
 import { LeafletMap } from "../components/LeafletMap";
 import { useApp } from "../context/useApp";
-import { AuthShell, OtpBoxes } from "../site/AuthShell";
+import { AuthShell } from "../site/AuthShell";
 import { shutterNavigate } from "../site/transitions";
 
+const USERNAME_RE = /^[a-z0-9._-]+$/;
+
 export function SignupPage() {
-  const { t, loginAsDemo } = useApp();
+  const { t, signup } = useApp();
   const navigate = useNavigate();
   const go = (to) => shutterNavigate(navigate, to);
 
-  const [step, setStep] = useState("phone"); // 'phone' | 'otp' | 'setup'
-  const [phone, setPhone] = useState("+91 98230 44120");
-  const [otp, setOtp] = useState("123456");
+  const [step, setStep] = useState("account"); // 'account' | 'setup'
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
   const [role, setRole] = useState("factory");
   const [unitName, setUnitName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
+  const [phone, setPhone] = useState("");
   const [coords, setCoords] = useState({ lat: 18.6298, lng: 73.8412 });
 
-  const handleCompleteSignup = (e) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleAccountNext = (e) => {
     e.preventDefault();
-    loginAsDemo(role, {
-      id: `unit-${Date.now()}`,
-      name: unitName || (role === "factory" ? "Factory Unit" : "Industrial Dealer"),
-      role,
-      contactPerson: contactPerson || "Supervisor",
-      phone,
-      address: `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • MIDC Cluster`,
-      lat: coords.lat,
-      lng: coords.lng,
-      credits: 100,
-      trustScore: 80,
-      machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"],
-    });
-    go("/app");
+    const normalized = username.trim().toLowerCase();
+    if (normalized.length < 3 || !USERNAME_RE.test(normalized)) {
+      setError(t.auth.usernameInvalid);
+      return;
+    }
+    if (password.length < 6) {
+      setError(t.auth.passwordTooShort);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError(t.auth.passwordMismatch);
+      return;
+    }
+    setError("");
+    setUsername(normalized);
+    setStep("setup");
   };
 
-  const stepIndex = step === "phone" ? 0 : step === "otp" ? 1 : 2;
+  const handleCompleteSignup = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      await signup({
+        username: username.trim().toLowerCase(),
+        password,
+        companyName: unitName.trim(),
+        unitName: unitName.trim(),
+        unitType: role,
+        contactName: contactPerson.trim(),
+        phone: phone.trim(),
+        address: `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} • MIDC Cluster`,
+        lat: coords.lat,
+        lng: coords.lng,
+        machines: role === "factory" ? ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"] : [],
+      });
+      go("/app");
+    } catch (err) {
+      setError(err?.message || "Could not create account. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const stepIndex = step === "account" ? 0 : 1;
 
   return (
     <AuthShell
-      steps={[t.site.stepPhone, t.site.stepCode, t.site.stepSetup]}
+      steps={[t.site.stepAccount, t.site.stepSetup]}
       stepIndex={stepIndex}
       title={t.auth.signupTitle}
       subtitle={t.auth.signupSubtitle}
@@ -55,50 +105,73 @@ export function SignupPage() {
         </p>
       }
     >
-      {step === "phone" && (
-        <form
-          className="sx-auth__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setStep("otp");
-          }}
-        >
-          <label className="sx-field">
-            <span className="sx-auth__label">{t.auth.phoneLabel}</span>
-            <span className="sx-field__box">
-              <Phone size={16} />
-              <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
-            </span>
-          </label>
-          <button type="submit" className="sx-btn sx-btn--primary sx-btn--lg sx-btn--block">
-            <span>{t.auth.sendOtp}</span>
-            <ArrowRight size={17} />
-          </button>
-        </form>
+      {error && (
+        <div className="sx-auth__error" role="alert" style={{ marginBottom: 14 }}>
+          <AlertCircle size={16} />
+          <span>{error}</span>
+        </div>
       )}
 
-      {step === "otp" && (
-        <form
-          className="sx-auth__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (otp.length >= 6) setStep("setup");
-          }}
-        >
-          <div className="sx-field">
-            <span className="sx-auth__label sx-auth__label--row">
-              {t.auth.otpLabel}
-              <em>{t.auth.otpHint}</em>
+      {step === "account" && (
+        <form className="sx-auth__form" onSubmit={handleAccountNext}>
+          <label className="sx-field">
+            <span className="sx-auth__label">{t.auth.usernameLabel}</span>
+            <span className="sx-field__box">
+              <User size={16} />
+              <input
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={t.auth.usernamePlaceholder}
+                autoComplete="username"
+              />
             </span>
-            <OtpBoxes value={otp} onChange={setOtp} label={t.auth.otpLabel} />
-            <small className="sx-auth__hint">{t.site.codeSentTo.replace("{phone}", phone)}</small>
-          </div>
-          <button type="submit" disabled={otp.length < 6} className="sx-btn sx-btn--primary sx-btn--lg sx-btn--block">
-            <ShieldCheck size={17} />
-            <span>{otp.length < 6 ? t.site.otpIncomplete : t.auth.verifyContinue}</span>
-          </button>
-          <button type="button" className="sx-auth__link" onClick={() => setStep("phone")}>
-            {t.auth.changeNumber}
+          </label>
+
+          <label className="sx-field">
+            <span className="sx-auth__label">{t.auth.passwordLabel}</span>
+            <span className="sx-field__box">
+              <Lock size={16} />
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t.auth.passwordPlaceholder}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                className="sx-field__toggle"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
+          </label>
+
+          <label className="sx-field">
+            <span className="sx-auth__label">{t.auth.confirmPasswordLabel}</span>
+            <span className="sx-field__box">
+              <Lock size={16} />
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder={t.auth.confirmPasswordPlaceholder}
+                autoComplete="new-password"
+              />
+            </span>
+          </label>
+
+          <button type="submit" className="sx-btn sx-btn--primary sx-btn--lg sx-btn--block">
+            <span>{t.auth.continueSetup}</span>
+            <ArrowRight size={17} />
           </button>
         </form>
       )}
@@ -147,6 +220,14 @@ export function SignupPage() {
             </label>
           </div>
 
+          <label className="sx-field">
+            <span className="sx-auth__label">{t.auth.phoneOptional}</span>
+            <span className="sx-field__box">
+              <Phone size={16} />
+              <input type="tel" placeholder="+91 98230 44120" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+            </span>
+          </label>
+
           <div className="sx-field">
             <span className="sx-auth__label sx-auth__label--row">
               <span>
@@ -161,9 +242,14 @@ export function SignupPage() {
             </div>
           </div>
 
-          <button type="submit" className="sx-btn sx-btn--primary sx-btn--lg sx-btn--block">
+          <button type="submit" disabled={loading} className="sx-btn sx-btn--primary sx-btn--lg sx-btn--block">
+            {loading ? <Loader2 size={17} className="spin-precision" /> : null}
             <span>{t.auth.completeSetup}</span>
-            <ArrowRight size={17} />
+            {!loading && <ArrowRight size={17} />}
+          </button>
+
+          <button type="button" className="sx-auth__link" onClick={() => { setError(""); setStep("account"); }}>
+            {t.auth.backToAccount}
           </button>
         </form>
       )}

@@ -24,6 +24,7 @@ const SEED_UNITS = [
     machines: ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A", "Conveyor Drive 1"],
     contactPerson: "Rajesh Kulkarni",
     userId: "usr-factory-demo",
+    isDemo: true,
   },
   {
     id: "unit-dealer-1",
@@ -41,6 +42,7 @@ const SEED_UNITS = [
     machines: [],
     contactPerson: "Vikram Deshmukh",
     userId: "usr-dealer-demo",
+    isDemo: true,
   },
   {
     id: "unit-hingna-2",
@@ -58,6 +60,7 @@ const SEED_UNITS = [
     machines: ["VMC Milling #2", "Surface Grinder 1"],
     contactPerson: "Nitin Gadkari",
     userId: "usr-hingna-2",
+    isDemo: false,
   },
   {
     id: "unit-hingna-repair",
@@ -75,6 +78,7 @@ const SEED_UNITS = [
     machines: ["Rewinding Bay 1", "Lathe Repair #3"],
     contactPerson: "Prakash Sawant",
     userId: "usr-hingna-repair",
+    isDemo: false,
   },
   {
     id: "unit-mihan-1",
@@ -92,6 +96,7 @@ const SEED_UNITS = [
     machines: ["5-Axis CNC #2", "Hydraulic Test Rig"],
     contactPerson: "Sandeep Deshpande",
     userId: "usr-mihan-1",
+    isDemo: false,
   },
   {
     id: "unit-mihan-dealer",
@@ -109,6 +114,25 @@ const SEED_UNITS = [
     machines: [],
     contactPerson: "Anil Borkar",
     userId: "usr-mihan-dealer",
+    isDemo: true,
+  },
+  {
+    id: "unit-hingna-dealer-2",
+    company_name: "Nagpur Industrial Spares & Seals",
+    name: "Nagpur Industrial Spares & Seals",
+    unit_type: "dealer",
+    cluster_id: "midc-nagpur",
+    lat: 21.1165,
+    lng: 78.9985,
+    address: "Shop 14, Hingna MIDC Main Road, Nagpur",
+    phone: "+91 98235 64210",
+    trust_score: 93,
+    credits: 540,
+    hourly_downtime_cost: 0,
+    machines: [],
+    contactPerson: "Amitabh Joshi",
+    userId: "usr-hingna-dealer-2",
+    isDemo: true,
   },
 ];
 
@@ -210,9 +234,9 @@ async function init() {
 
       await client.query(
         `INSERT INTO users (id, unit_id, name, is_demo)
-         VALUES ($1, $2, $3, TRUE)
-         ON CONFLICT (id) DO UPDATE SET is_demo = TRUE`,
-        [u.userId, u.id, u.contactPerson]
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET is_demo = $4`,
+        [u.userId, u.id, u.contactPerson, u.isDemo === true]
       );
     }
 
@@ -354,6 +378,34 @@ async function init() {
         variant: "2RS (Rubber Seal)",
         brand: "SKF",
         quantity: 14,
+        unit_measure: "pcs",
+        shared: true,
+      },
+      {
+        id: "stk-hingna-dealer-2-1",
+        unit_id: "unit-hingna-dealer-2",
+        raw_text: "SKF 6205-2RS bearing",
+        cleaned_name: "SKF 6205-2RS Deep-Groove Bearing",
+        category: "Bearing",
+        part_code: "6205",
+        dimensions: "25 × 52 × 15 mm",
+        variant: "2RS (Rubber Seal)",
+        brand: "SKF",
+        quantity: 9,
+        unit_measure: "pcs",
+        shared: true,
+      },
+      {
+        id: "stk-hingna-dealer-2-2",
+        unit_id: "unit-hingna-dealer-2",
+        raw_text: "Fenner B-52 V-belt",
+        cleaned_name: "Fenner B-52 Classical V-Belt",
+        category: "V-Belt",
+        part_code: "B-52",
+        dimensions: "17 × 11 × 1321 mm",
+        variant: "Classical B-Section",
+        brand: "Fenner",
+        quantity: 7,
         unit_measure: "pcs",
         shared: true,
       },
