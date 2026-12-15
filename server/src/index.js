@@ -64,6 +64,10 @@ app.use((err, _req, res, _next) => {
 
 async function startServer() {
   try {
+    const dbOk = await checkDbHealth();
+    if (dbOk) {
+      console.log("[db] Neon Postgres connected.");
+    }
     await ensureAuthSchema();
   } catch (err) {
     console.error("[db] Auth schema migration failed:", err.message);

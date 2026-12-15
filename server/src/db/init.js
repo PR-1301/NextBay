@@ -137,14 +137,18 @@ const SEED_UNITS = [
 ];
 
 async function init() {
-  const connectionString = env.directDatabaseUrl;
-  if (!connectionString) {
+  const rawUrl = env.directDatabaseUrl;
+  if (!rawUrl) {
     throw new Error("DATABASE_URL is not configured in server/.env");
   }
+  const connectionString =
+    rawUrl.includes("sslmode=require") && !rawUrl.includes("uselibpqcompat=")
+      ? rawUrl.replace("sslmode=require", "uselibpqcompat=true&sslmode=require")
+      : rawUrl;
 
   const client = new Client({
     connectionString,
-    ssl: connectionString.includes("sslmode=require")
+    ssl: connectionString.includes("sslmode=")
       ? { rejectUnauthorized: false }
       : undefined,
   });

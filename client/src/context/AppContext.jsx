@@ -640,16 +640,26 @@ export function AppProvider({ children }) {
   };
 
   const acceptOffer = async (holder) => {
-    if (authMode === "live" && activeRequest?.id && holder?.unitId) {
-      const res = await api.acceptOffer(activeRequest.id, {
-        holderUnitId: holder.unitId,
-        stockId: holder.stockId,
-        quantity: activeRequest.quantity || 1,
-        terms: holder.defaultTerms,
-      });
-      const normalized = normalizeHandover(res.handover, holder, res.pickupCode);
-      setActiveHandover(normalized);
-      return normalized;
+    if (authMode === "live" && activeRequest?.id && !String(activeRequest.id).startsWith("req-17")) {
+      try {
+        const res = await api.acceptOffer(activeRequest.id, {
+          holderUnitId: holder.unitId || holder.id,
+          stockId: holder.stockId,
+          partName: holder.partListed,
+          terms: holder.defaultTerms,
+        });
+        if (res?.handover) {
+          setActiveHandover(
+            normalizeHandover(
+              { ...res.handover, pickupCode: res.pickupCode || res.handover.pickupCode },
+              holder
+            )
+          );
+          return;
+        }
+      } catch {
+        /* fallback */
+      }
     }
 
     const code = String(Math.floor(1000 + Math.random() * 9000));
@@ -703,17 +713,31 @@ export function AppProvider({ children }) {
   const markLineRunning = async (solvedWithSpareLink = true) => {
     if (!activeHandover) return;
 
-    if (authMode === "live") {
-      const res = await api.completeHandover(activeHandover.id, solvedWithSpareLink);
-      setActiveHandover((prev) =>
-        normalizeHandover(
-          res.handover,
-          prev?.holder,
-          prev?.hasPlaintextCode ? prev.pickupCode : null
-        )
-      );
-      await syncClusterData(user?.unit?.clusterId);
-      return res;
+    if (authMode === "live" && !String(activeHandover.id).startsWith("hnd-17")) {
+      try {
+        const res = await api.completeHandover(activeHandover.id, solvedWithSpareLink);
+        if (res?.handover) {
+          setActiveHandover((prev) => ({
+            ...prev,
+            status: "line_running",
+            downtimeMin: res.handover.downtime_min,
+            costSaved: res.handover.cost_saved,
+            solvedWithSpareLink,
+          }));
+          setActiveRequest(null);
+          setWaveState({
+            active: false,
+            waveNumber: 1,
+            countdownSec: 300,
+            statuses: {},
+            winningHolder: null,
+          });
+          await syncClusterData(user?.unit?.clusterId);
+          return;
+        }
+      } catch {
+        /* fallback */
+      }
     }
 
     const elapsedMin = Math.max(
@@ -726,6 +750,14 @@ export function AppProvider({ children }) {
       downtimeMin: elapsedMin,
       solvedWithSpareLink,
     }));
+    setActiveRequest(null);
+    setWaveState({
+      active: false,
+      waveNumber: 1,
+      countdownSec: 300,
+      statuses: {},
+      winningHolder: null,
+    });
 
     if (solvedWithSpareLink) {
       setClusterStats((prev) => ({
