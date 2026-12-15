@@ -14,9 +14,10 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { SAMPLE_SCAN_ROWS } from "../data/mockData";
+import { api, compressImageToJpegBase64 } from "../lib/api";
 
 export function StockPage() {
-  const { stock, setStock, t } = useApp();
+  const { stock, setStock, saveScannedStock, authMode, t } = useApp();
   const [query, setQuery] = useState("");
   const [listening, setListening] = useState(false);
 
@@ -38,15 +39,25 @@ export function StockPage() {
   const toggleShareAll = () => {
     const next = !allShared;
     setStock((prev) => prev.map((item) => ({ ...item, shared: next })));
+    if (authMode === "live") {
+      api.shareAllStock(next).catch(() => {});
+    }
   };
 
   const toggleItemShare = (id) => {
+    const target = stock.find((item) => item.id === id);
+    const nextShared = target ? !target.shared : true;
     setStock((prev) =>
       prev.map((item) => (item.id === id ? { ...item, shared: !item.shared } : item))
     );
+    if (authMode === "live") {
+      api.updateStock(id, { shared: nextShared }).catch(() => {});
+    }
   };
 
   const adjustQty = (id, delta) => {
+    const target = stock.find((item) => item.id === id);
+    const nextQty = target ? Math.max(0, target.quantity + delta) : 0;
     setStock((prev) =>
       prev.map((item) =>
         item.id === id
@@ -59,6 +70,9 @@ export function StockPage() {
           : item
       )
     );
+    if (authMode === "live") {
+      api.updateStock(id, { quantity: nextQty }).catch(() => {});
+    }
   };
 
   const triggerVoiceSearch = () => {
@@ -75,6 +89,41 @@ export function StockPage() {
     setTimeout(() => {
       setScanStep("review");
     }, 1500);
+  };
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (authMode !== "live") {
+      startSimulatedScan();
+      return;
+    }
+    setScanStep("scanning");
+    try {
+      const compressed = await compressImageToJpegBase64(file, 1600, 0.84);
+      const res = await api.scanStock(compressed);
+      const rows = (res.rows || []).map((row, idx) => ({
+        id: `scan-${Date.now()}-${idx}`,
+        rawText: row.rawText || row.cleanedName || "",
+        cleanedName: row.cleanedName || row.rawText || "Spare Part",
+        correctedCode: row.partKey?.code || "",
+        quantity: Number(row.quantity) || 1,
+        unit: row.unit || "pcs",
+        confidence: row.confidence ?? 0.9,
+        doubtful: (row.confidence ?? 0.9) < 0.8,
+        resolved: false,
+        partKey: row.partKey,
+      }));
+      if (rows.length === 0) {
+        startSimulatedScan();
+        return;
+      }
+      setScanRows(rows);
+      setScanStep("review");
+    } catch {
+      startSimulatedScan();
+    }
   };
 
   const applyOneTapFix = (rowId, value) => {
@@ -95,7 +144,7 @@ export function StockPage() {
     );
   };
 
-  const saveScannedRows = () => {
+  const saveScannedRows = async () => {
     const newItems = scanRows.map((row, idx) => ({
       id: `stk-scan-${Date.now()}-${idx}`,
       rawText: row.rawText,
@@ -119,7 +168,7 @@ export function StockPage() {
       daysAgo: 0,
       shared: false, // Starts private by default
     }));
-    setStock((prev) => [...newItems, ...prev]);
+    await saveScannedStock(newItems);
     setScanOpen(false);
     setScanStep("upload");
   };
@@ -389,7 +438,7 @@ export function StockPage() {
                     <label className="btn-secondary" style={{ cursor: "pointer" }}>
                       <Camera size={16} />
                       <span>{t.stock.choosePhoto}</span>
-                      <input type="file" accept="image/*" hidden onChange={startSimulatedScan} />
+                      <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
                     </label>
                     <button type="button" onClick={startSimulatedScan} className="btn-primary">
                       <span>{t.stock.useSample}</span>

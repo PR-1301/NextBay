@@ -19,8 +19,8 @@ Backend routes are mounted in [server/src/index.js](file:///run/media/pr/New%20V
 
 ## 2. Stock & Messy-Data Ingestion (`/api/stock`)
 - **Frontend:**
-  - `api.getStock`, `api.createStock`, `api.updateStock`, `api.deleteStock`, `api.shareAllStock` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx`)
-  - `api.scanStock`, `api.importStockFile`, `api.importStockCsv` in `client/src/lib/api.js` (called from `client/src/pages/StockPage.jsx`)
+  - `api.getStock`, `api.createStock`, `api.updateStock`, `api.deleteStock`, `api.shareAllStock` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx` and `client/src/pages/StockPage.jsx`)
+  - `api.scanStock` in `client/src/lib/api.js` (called from `client/src/pages/StockPage.jsx`); `api.importStockFile` & `api.importStockCsv` are also exported in `client/src/lib/api.js`
 - **Backend:** `server/src/routes/stock.js`
   - `GET /api/stock` (`?q=`)
   - `POST /api/stock`
@@ -35,13 +35,12 @@ Backend routes are mounted in [server/src/index.js](file:///run/media/pr/New%20V
 ## 3. Line-Down Requests & Wave Dispatch (`/api/requests`)
 - **Frontend:** `api.createRequest`, `api.getRequests`, `api.getRequest`, `api.dispatchWave`, `api.acceptOffer` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx`)
 - **Backend:**
-  - `server/src/routes/requests.js`: `POST /api/requests`, `GET /api/requests`, `GET /api/requests/:id`, `POST /api/requests/:id/waves`
-  - `server/src/routes/handovers.js` / `server/src/routes/requests.js`: `POST /api/requests/:id/accept`
+  - `server/src/routes/requests.js`: `POST /api/requests`, `GET /api/requests`, `GET /api/requests/:id`, `POST /api/requests/:id/waves`, `POST /api/requests/:id/accept`
 
 ---
 
 ## 4. Incoming Alerts & Telegram Linking (`/api/alerts`)
-- **Frontend:** `api.getTelegramLink`, `api.getIncomingAlerts`, `api.respondToAlert` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx`)
+- **Frontend:** `api.getTelegramLink`, `api.getIncomingAlerts`, `api.respondToAlert` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx` and `client/src/pages/DealerRequestsPage.jsx`)
 - **Backend:** `server/src/routes/alerts.js`
   - `GET /api/alerts/telegram-link`
   - `GET /api/alerts/incoming`
@@ -53,13 +52,14 @@ Backend routes are mounted in [server/src/index.js](file:///run/media/pr/New%20V
 - **Frontend:** `api.getHandovers`, `api.verifyHandover`, `api.completeHandover` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx`)
 - **Backend:** `server/src/routes/handovers.js`
   - `GET /api/handovers`
+  - `GET /api/handovers/:id`
   - `POST /api/handovers/:id/verify`
   - `POST /api/handovers/:id/complete`
 
 ---
 
 ## 6. Loans & Settlement (`/api/loans`)
-- **Frontend:** `api.getLoans`, `api.returnLoan`, `api.settleLoan` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx`)
+- **Frontend:** `api.getLoans`, `api.returnLoan`, `api.settleLoan` in `client/src/lib/api.js` (called from `client/src/context/AppContext.jsx` and `client/src/pages/LoansPage.jsx`)
 - **Backend:** `server/src/routes/loans.js`
   - `GET /api/loans` (`?direction=`)
   - `POST /api/loans/:id/return`

@@ -3,7 +3,7 @@ import { Check, Clock, MapPin, Radio, X } from "lucide-react";
 import { useApp } from "../context/useApp";
 
 export function DealerRequestsPage() {
-  const { incomingAlerts, setIncomingAlerts, t } = useApp();
+  const { incomingAlerts, setIncomingAlerts, respondToIncomingAlert, t } = useApp();
   const [replyingId, setReplyingId] = useState(null);
   const [mode, setMode] = useState("sell");
   const [price, setPrice] = useState(520);
@@ -29,6 +29,15 @@ export function DealerRequestsPage() {
       )
     );
     setReplyingId(null);
+    respondToIncomingAlert(id, {
+      status: replyType,
+      offeredTerms:
+        replyType === "yes"
+          ? mode === "sell"
+            ? { type: "sell", price }
+            : { type: "lend", returnDays }
+          : null,
+    });
   };
 
   return (

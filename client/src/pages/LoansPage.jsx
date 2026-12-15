@@ -3,7 +3,7 @@ import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X } from "lucide-re
 import { useApp } from "../context/useApp";
 
 export function LoansPage() {
-  const { user, loans, setLoans, t } = useApp();
+  const { user, loans, setLoans, returnLoan, settleLoan, t } = useApp();
   const [tab, setTab] = useState("borrowed");
   const [payingLoan, setPayingLoan] = useState(null);
 
@@ -20,13 +20,16 @@ export function LoansPage() {
     setLoans((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status: "Settled", daysLeft: 0 } : l))
     );
+    returnLoan(id);
   };
 
   const handleConfirmPayment = () => {
     if (!payingLoan) return;
+    const targetId = payingLoan.id;
     setLoans((prev) =>
-      prev.map((l) => (l.id === payingLoan.id ? { ...l, status: "Settled", daysLeft: 0 } : l))
+      prev.map((l) => (l.id === targetId ? { ...l, status: "Settled", daysLeft: 0 } : l))
     );
+    settleLoan(targetId);
     setPayingLoan(null);
   };
 
