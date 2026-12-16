@@ -29,6 +29,28 @@ app.use(
 );
 app.use(express.json({ limit: "5mb" }));
 
+let schemaInitPromise = null;
+function ensureSchemaOnce() {
+  if (!schemaInitPromise) {
+    schemaInitPromise = ensureAuthSchema().catch((err) => {
+      schemaInitPromise = null;
+      console.error("[db] Auth schema migration failed:", err.message);
+    });
+  }
+  return schemaInitPromise;
+}
+
+if (process.env.VERCEL) {
+  app.use(async (_req, _res, next) => {
+    await ensureSchemaOnce();
+    next();
+  });
+}
+
+app.get("/", (_req, res) => {
+  res.json({ ok: true, service: "NextBay API", health: "/health" });
+});
+
 app.get("/health", async (_req, res) => {
   try {
     const dbOk = await checkDbHealth();
@@ -69,7 +91,7 @@ async function startServer() {
     if (dbOk) {
       console.log("[db] Neon Postgres connected.");
     }
-    await ensureAuthSchema();
+    await ensureSchemaOnce();
   } catch (err) {
     console.error("[db] Auth schema migration failed:", err.message);
   }
@@ -82,4 +104,8 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
