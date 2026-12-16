@@ -1,4 +1,5 @@
-const API_BASE = (import.meta.env?.VITE_API_URL || "").replace(/\/$/, "");
+// In dev, requests stay same-origin and Vite proxies them to VITE_API_URL (see vite.config.js).
+const API_BASE = import.meta.env?.DEV ? "" : (import.meta.env?.VITE_API_URL || "").replace(/\/$/, "");
 
 export function clearLegacyAuthTokens() {
   try {
