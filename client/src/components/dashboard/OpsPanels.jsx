@@ -1,3 +1,4 @@
+import { CountUp } from "../CountUp";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Bell, Boxes, CheckCircle2, CircleDot, Handshake } from "lucide-react";
 import { useApp } from "../../context/useApp";
@@ -94,7 +95,6 @@ export function ActivityPanel({ activity, limit = 6 }) {
 export function StockHealthPanel() {
   const { t, stock } = useApp();
   const d = t.dash;
-  const max = Math.max(1, ...stock.map((s) => s.quantity));
   return (
     <section className="float-panel ops-panel">
       <PanelHead icon={Boxes} title={d.ops.stock} to="/app/stock" cta={d.ops.viewAll} />
@@ -106,28 +106,18 @@ export function StockHealthPanel() {
         </div>
       )}
       <ul className="bar-list">
-        {stock.map((s, i) => {
+        {stock.map((s) => {
           const stale = s.daysAgo > 7;
           return (
             <li key={s.id}>
               <div className="bar-list__label">
                 <span>
-                  <b>{s.partKey.code}</b> {s.partKey.category} · <strong className="bar-list__qty">{s.quantity}</strong>
+                  <b>{s.partKey.code || s.cleanedName}</b> {s.partKey.category}
                 </span>
                 <span className="bar-list__meta">
                   <span className={`tag ${s.shared ? "tag--on" : ""}`}>{s.shared ? d.ops.shared : d.ops.private}</span>
                   <span className={stale ? "is-stale" : ""}>{fmt(d.ops.daysAgo, { d: s.daysAgo })}</span>
                 </span>
-              </div>
-              <div className="bar-list__track">
-                <span
-                  className="bar-list__fill"
-                  style={{
-                    width: `${(s.quantity / max) * 100}%`,
-                    background: s.quantity <= 2 ? "#F28C28" : s.shared ? "#23B8A4" : "#2864C5",
-                    animationDelay: `${i * 80}ms`,
-                  }}
-                />
               </div>
             </li>
           );
@@ -151,15 +141,17 @@ export function LoansPanel({ kpis }) {
       <PanelHead icon={Handshake} title={d.ops.loans} to="/app/loans" cta={d.ops.viewAll} />
       <div className="loan-summary">
         <div>
-          <div className="loan-summary__big">{formatINR(kpis.exposure)}</div>
+          <div className="loan-summary__big">
+            <CountUp value={kpis.exposure} format={formatINR} />
+          </div>
           <div className="muted small">{d.ops.exposure}</div>
         </div>
         <div className="loan-summary__split">
           <span>
-            <b>{kpis.borrowed}</b> {d.ops.borrowed}
+            <b><CountUp value={kpis.borrowed} /></b> {d.ops.borrowed}
           </span>
           <span>
-            <b>{kpis.lent}</b> {d.ops.lent}
+            <b><CountUp value={kpis.lent} /></b> {d.ops.lent}
           </span>
         </div>
       </div>
@@ -172,7 +164,7 @@ export function LoansPanel({ kpis }) {
         {byStatus.map((s) => (
           <li key={s.st}>
             <span style={{ background: s.color }} />
-            {s.st} <b>{s.n}</b>
+            {s.st} <b><CountUp value={s.n} /></b>
           </li>
         ))}
       </ul>

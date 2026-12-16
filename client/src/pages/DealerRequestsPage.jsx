@@ -132,7 +132,11 @@ export function DealerRequestsPage() {
               </div>
 
               {alert.status === "pending" && !isReplying && (
-                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "16px" }}>
+                <p style={{ margin: "14px 0 0", fontSize: "0.8rem", color: "var(--text-secondary)" }}>{f.checkShelf}</p>
+              )}
+
+              {alert.status === "pending" && !isReplying && (
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
                   <button type="button" onClick={() => setReplying({ id: alert.id, kind: "yes" })} className="btn-primary">
                     <Check size={16} />
                     <span>{t.dealer.yesBtn}</span>

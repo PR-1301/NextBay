@@ -74,9 +74,8 @@ function normalizeBackendHolder(h) {
     matchType,
     partListed: h.partListed,
     partCode: h.partCode,
-    quantity: h.quantityAvailable,
     updatedLabel: h.updatedAt ? `Updated ${formatRelTime(h.updatedAt)}` : "Recently updated",
-    a_i: Math.min(1, (h.quantityAvailable || 0) / 5),
+    a_i: 1,
     m_i: h.tier === 1 ? 1.0 : h.tier === 2 ? 0.85 : 0.5,
     r_i: Number(((h.trustScore ?? 80) / 100).toFixed(2)),
     replyBadge: h.hasTelegram ? "Telegram connected" : "App / phone alert",
@@ -216,7 +215,21 @@ const EMPTY_STATS = { breakdownsSolved: 0, medianDowntimeMin: 0, clusterFillRate
 const DEMO_STATS = { breakdownsSolved: 47, medianDowntimeMin: 18, clusterFillRate: 89 };
 
 export function AppProvider({ children }) {
-  const [lang, setLang] = useState("en");
+  const [lang, setLang] = useState(() => {
+    try {
+      return localStorage.getItem("sparelink-lang") === "hi" ? "hi" : "en";
+    } catch {
+      return "en";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try {
+      localStorage.setItem("sparelink-lang", lang);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [lang]);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem("junction-theme") || localStorage.getItem("sparelink-site-theme");
@@ -497,10 +510,10 @@ export function AppProvider({ children }) {
     return newItems;
   };
 
-  const startLineDown = async ({ rawQuery, quantity, machine }) => {
+  const startLineDown = async ({ rawQuery, partKey, quantity, machine }) => {
     if (isLive) {
       if (activeRequest?.id) await api.cancelRequest(activeRequest.id);
-      await api.createRequest({ rawQuery, quantity, machine });
+      await api.createRequest({ rawQuery, partKey, quantity, machine });
       return refreshRequest();
     }
 

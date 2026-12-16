@@ -51,7 +51,6 @@ function sanitizeRow(row) {
   const fallback = normalizePartDeterministic(rawText);
   const pk = row?.partKey || {};
 
-  const quantity = Math.max(0, Number.parseInt(row?.quantity, 10) || 0);
   const confidence =
     typeof row?.confidence === "number"
       ? Math.min(1, Math.max(0, row.confidence))
@@ -67,7 +66,6 @@ function sanitizeRow(row) {
       variant: String(pk.variant || fallback.partKey.variant || "").trim(),
       brand: String(pk.brand || fallback.partKey.brand || "Generic").trim(),
     },
-    quantity,
     unit: String(row?.unit || "pcs").trim() || "pcs",
     confidence,
   };
@@ -77,7 +75,7 @@ export async function scanRegisterImage({ base64, mimeType = "image/jpeg" }) {
   const dataUrl = base64.startsWith("data:") ? base64 : `data:${mimeType};base64,${base64}`;
 
   const prompt = `You are an industrial spare-parts inventory digitizer for Indian factories (bearings, V-belts, contactors, oil seals, sensors, valves).
-Read every line item from this handwritten or printed stock register photo and return ONLY valid JSON with this exact shape:
+Ignore all quantity / count / balance columns; only identify the parts. Read every line item from this handwritten or printed stock register photo and return ONLY valid JSON with this exact shape:
 {
   "rows": [
     {
@@ -90,7 +88,6 @@ Read every line item from this handwritten or printed stock register photo and r
         "variant": "e.g. 2RS or empty string",
         "brand": "e.g. SKF, Fenner, Schneider, or Generic"
       },
-      "quantity": 4,
       "unit": "pcs | nos | m | set",
       "confidence": 0.92
     }
@@ -145,7 +142,7 @@ export async function normalizePartsBatch(rawStrings) {
     const items = Array.isArray(parsed?.items) ? parsed.items : [];
     if (items.length === rawStrings.length) {
       return items.map((item, idx) =>
-        sanitizeRow({ ...item, rawText: item?.rawText || rawStrings[idx], quantity: 0 })
+        sanitizeRow({ ...item, rawText: item?.rawText || rawStrings[idx] })
       );
     }
   } catch (err) {

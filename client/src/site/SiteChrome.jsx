@@ -1,4 +1,5 @@
-import { Globe, Moon, Sun } from "lucide-react";
+import { LangSelect } from "../components/LangSelect";
+import { Moon, Sun } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { BrandLogo } from "../components/BrandLogo";
 
@@ -31,10 +32,5 @@ export function ThemeToggle({ theme, onToggle }) {
 }
 
 export function LangToggle() {
-  const { lang, setLang } = useApp();
-  return (
-    <button type="button" className="sx-chip-btn" onClick={() => setLang(lang === "en" ? "hi" : "en")} aria-label="Language">
-      <Globe size={15} /> {lang === "en" ? "हिं" : "EN"}
-    </button>
-  );
+  return <LangSelect className="lang-select--site" />;
 }

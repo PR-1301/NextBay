@@ -141,15 +141,6 @@ router.post("/:id/return", async (req, res, next) => {
       [loan.id]
     );
 
-    if (loan.stock_item_id) {
-      await client.query(
-        `UPDATE stock_items
-         SET quantity = quantity + $1, updated_at = NOW()
-         WHERE id = $2`,
-        [loan.quantity || 1, loan.stock_item_id]
-      );
-    }
-
     await client.query(
       `UPDATE units
        SET trust_score = GREATEST(0, LEAST(100, trust_score + $1)),

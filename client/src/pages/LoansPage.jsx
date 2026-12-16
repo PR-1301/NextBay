@@ -1,3 +1,4 @@
+import { CountUp } from "../components/CountUp";
 import { useState } from "react";
 import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X } from "lucide-react";
 import { useApp } from "../context/useApp";
@@ -72,7 +73,7 @@ export function LoansPage() {
               {t.loans.credits}
             </div>
             <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#F28C28", display: "flex", alignItems: "center", gap: "6px" }}>
-              <Award size={17} /> {user?.unit?.credits ?? 0}
+              <Award size={17} /> <CountUp value={user?.unit?.credits ?? 0} />
             </div>
           </div>
           <div style={{ width: "1px", height: "32px", background: "rgba(var(--c-tint), 0.1)" }} />
@@ -81,7 +82,7 @@ export function LoansPage() {
               {t.loans.trustScore}
             </div>
             <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#51BD83", display: "flex", alignItems: "center", gap: "6px" }}>
-              <ShieldCheck size={17} /> {user?.unit?.trustScore ?? "—"}/100
+              <ShieldCheck size={17} /> {user?.unit?.trustScore == null ? "—" : <CountUp value={user.unit.trustScore} />}/100
             </div>
           </div>
         </div>

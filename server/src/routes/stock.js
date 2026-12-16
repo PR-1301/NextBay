@@ -29,7 +29,6 @@ function formatStockRow(row) {
       variant: row.variant || "",
       brand: row.brand || "Generic",
     },
-    quantity: row.quantity,
     unit: row.unit_measure,
     shared: row.shared,
     updatedAt: row.updated_at,
@@ -74,6 +73,31 @@ router.get("/", async (req, res, next) => {
 
     const { rows } = await query(sql, params);
     return res.json({ items: rows.map(formatStockRow) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/stock/catalog — every part other units are sharing, for search suggestions.
+// Deliberately names and codes only: no owner, no counts of pieces.
+router.get("/catalog", async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT MIN(cleaned_name) AS name,
+              MIN(category) AS category,
+              MIN(part_code) AS code,
+              MIN(brand) AS brand,
+              MIN(dimensions) AS dimensions,
+              MIN(variant) AS variant,
+              COUNT(DISTINCT unit_id)::int AS units
+       FROM stock_items
+       WHERE shared = TRUE AND unit_id <> $1
+       GROUP BY LOWER(TRIM(cleaned_name))
+       ORDER BY units DESC, name ASC
+       LIMIT 3000`,
+      [req.auth.unitId]
+    );
+    return res.json({ items: rows });
   } catch (err) {
     return next(err);
   }
@@ -147,11 +171,9 @@ router.post("/import", upload.single("file"), async (req, res, next) => {
             Object.values(rec)[0] ||
             ""
         ).trim();
-        const qtyRaw = pickField(rec, ["qty", "quantity", "stock", "count", "balance"]);
         const unitRaw = pickField(rec, ["unit", "uom", "measure"]);
         return {
           rawText,
-          quantity: Math.max(0, Number.parseInt(qtyRaw, 10) || 0),
           unit: String(unitRaw || "pcs").trim() || "pcs",
         };
       })
@@ -169,7 +191,6 @@ router.post("/import", upload.single("file"), async (req, res, next) => {
         variant: "",
         brand: "Generic",
       },
-      quantity: item.quantity,
       unit: item.unit,
       confidence: normalized[idx]?.confidence ?? 0.7,
     }));
@@ -200,15 +221,14 @@ router.post("/", async (req, res, next) => {
       const norm = item?.partKey && item?.cleanedName ? null : normalizePartDeterministic(rawText);
       const pk = item?.partKey || norm.partKey;
       const cleanedName = String(item?.cleanedName || norm.cleanedName).trim();
-      const quantity = Math.max(0, Number.parseInt(item?.quantity, 10) || 0);
       const unitMeasure = String(item?.unit || "pcs").trim() || "pcs";
       const shared = item?.shared !== undefined ? Boolean(item.shared) : true;
       const id = `stk-${crypto.randomUUID().slice(0, 8)}`;
 
       const { rows } = await client.query(
         `INSERT INTO stock_items
-           (id, unit_id, raw_text, cleaned_name, category, part_code, dimensions, variant, brand, quantity, unit_measure, shared)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           (id, unit_id, raw_text, cleaned_name, category, part_code, dimensions, variant, brand, unit_measure, shared)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
         [
           id,
@@ -220,7 +240,6 @@ router.post("/", async (req, res, next) => {
           pk.dimensions || "",
           pk.variant || "",
           pk.brand || "Generic",
-          quantity,
           unitMeasure,
           shared,
         ]
@@ -252,10 +271,6 @@ router.patch("/:id", async (req, res, next) => {
 
     const cur = existing[0];
     const pk = req.body?.partKey || {};
-    const quantity =
-      req.body?.quantity !== undefined
-        ? Math.max(0, Number.parseInt(req.body.quantity, 10) || 0)
-        : cur.quantity;
     const shared = req.body?.shared !== undefined ? Boolean(req.body.shared) : cur.shared;
 
     const { rows } = await query(
@@ -267,11 +282,10 @@ router.patch("/:id", async (req, res, next) => {
            dimensions = $5,
            variant = $6,
            brand = $7,
-           quantity = $8,
-           unit_measure = $9,
-           shared = $10,
+           unit_measure = $8,
+           shared = $9,
            updated_at = NOW()
-       WHERE id = $11 AND unit_id = $12
+       WHERE id = $10 AND unit_id = $11
        RETURNING *`,
       [
         req.body?.rawText ?? cur.raw_text,
@@ -281,7 +295,6 @@ router.patch("/:id", async (req, res, next) => {
         pk.dimensions ?? cur.dimensions,
         pk.variant ?? cur.variant,
         pk.brand ?? cur.brand,
-        quantity,
         req.body?.unit ?? cur.unit_measure,
         shared,
         id,

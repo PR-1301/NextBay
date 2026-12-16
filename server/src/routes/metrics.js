@@ -27,7 +27,7 @@ router.get("/cluster", async (req, res, next) => {
            COUNT(*) FILTER (
              WHERE EXISTS (
                SELECT 1 FROM stock_items s
-               WHERE s.unit_id = u.id AND s.shared = TRUE AND s.quantity > 0
+               WHERE s.unit_id = u.id AND s.shared = TRUE
              )
            )::int AS open_holders
          FROM units u

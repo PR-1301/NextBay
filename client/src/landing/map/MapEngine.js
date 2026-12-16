@@ -392,7 +392,7 @@ export class MapEngine {
       fc(
         this.units
           .filter((u) => u.holder?.isOpen)
-          .map((u) => ({ type: "Feature", properties: { qty: u.holder.quantity }, geometry: { type: "Point", coordinates: u.pos } }))
+          .map((u) => ({ type: "Feature", properties: { qty: 6 }, geometry: { type: "Point", coordinates: u.pos } }))
       )
     );
 

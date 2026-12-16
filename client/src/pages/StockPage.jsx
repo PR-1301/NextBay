@@ -5,8 +5,6 @@ import {
   Check,
   FileSpreadsheet,
   Mic,
-  Minus,
-  Plus,
   ScanLine,
   Search,
   Share2,
@@ -62,28 +60,6 @@ export function StockPage() {
     }
   };
 
-  const adjustQty = (id, delta) => {
-    const target = stock.find((item) => item.id === id);
-    const nextQty = target ? Math.max(0, target.quantity + delta) : 0;
-    setStock((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              quantity: Math.max(0, item.quantity + delta),
-              lastUpdated: "Just now",
-              daysAgo: 0,
-            }
-          : item
-      )
-    );
-    if (authMode === "live") {
-      api.updateStock(id, { quantity: nextQty }).catch(() => {
-        syncClusterData();
-      });
-    }
-  };
-
   const [voiceError, setVoiceError] = useState("");
   const SpeechRecognition =
     typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
@@ -126,7 +102,6 @@ export function StockPage() {
       rawText: row.rawText || row.cleanedName || "",
       cleanedName: row.cleanedName || row.rawText || "Spare Part",
       correctedCode: code,
-      quantity: Number.isFinite(Number(row.quantity ?? 1)) ? Math.max(0, Number(row.quantity ?? 1)) : 1,
       unit: row.unit || "pcs",
       confidence,
       doubtful: confidence < 0.8,
@@ -200,9 +175,6 @@ export function StockPage() {
     setScanRows((prev) =>
       prev.map((r) => {
         if (r.id !== rowId) return r;
-        if (r.qtyWarning) {
-          return { ...r, quantity: Number(value), doubtful: false, resolved: true, qtyWarning: null };
-        }
         return {
           ...r,
           correctedCode: value,
@@ -235,7 +207,6 @@ export function StockPage() {
           variant: "Standard",
           brand: "Generic",
         },
-        quantity: row.quantity,
         unit: row.unit,
         lastUpdated: "Just now",
         daysAgo: 0,
@@ -359,7 +330,6 @@ export function StockPage() {
               flexDirection: "column",
               justifyContent: "space-between",
               gap: "14px",
-              opacity: item.quantity === 0 ? 0.65 : 1,
             }}
           >
             <div>
@@ -415,52 +385,11 @@ export function StockPage() {
                 </button>
               </div>
 
-              <div
-                className="font-mono"
-                style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginTop: "6px" }}
-              >
-                {t.stock.registerLabel}: &ldquo;{item.rawText}&rdquo;
-              </div>
               <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-                {item.partKey.dimensions} • {t.stock.updated} {item.lastUpdated}
+                {[item.partKey.dimensions, `${t.stock.updated} ${item.lastUpdated}`].filter(Boolean).join(" • ")}
               </div>
             </div>
 
-            {/* Quantity Stepper */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                paddingTop: "12px",
-                borderTop: "1px solid rgba(var(--c-tint), 0.07)",
-              }}
-            >
-              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
-                {item.quantity === 0 ? t.stock.outOfStock : t.stock.availableBalance}
-              </span>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <button
-                  type="button"
-                  onClick={() => adjustQty(item.id, -1)}
-                  className="btn-secondary"
-                  style={{ width: "30px", height: "30px", padding: 0, borderRadius: "8px" }}
-                >
-                  <Minus size={14} />
-                </button>
-                <span className="font-mono" style={{ minWidth: "46px", textAlign: "center", fontWeight: 700 }}>
-                  {item.quantity} {item.unit}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => adjustQty(item.id, 1)}
-                  className="btn-secondary"
-                  style={{ width: "30px", height: "30px", padding: 0, borderRadius: "8px" }}
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
-            </div>
           </div>
         ))}
       </div>
@@ -621,7 +550,7 @@ export function StockPage() {
                     <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
                       <div>
                         <div className="font-mono" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                          Raw: {row.rawText}
+                          {row.partKey?.category}
                         </div>
                         {editingId === row.id ? (
                           <input
@@ -651,7 +580,7 @@ export function StockPage() {
                             style={{ fontWeight: 700, color: "var(--c-strong)", marginTop: "3px", cursor: "pointer" }}
                             title="Tap to edit manually"
                           >
-                            {row.cleanedName} — {row.quantity} {row.unit}
+                            {row.cleanedName}
                           </div>
                         )}
                       </div>
@@ -670,12 +599,6 @@ export function StockPage() {
                         {row.doubtful ? t.stock.needsCheck : t.stock.verified}
                       </span>
                     </div>
-
-                    {row.qtyWarning && (
-                      <div style={{ fontSize: "0.78rem", color: "#fbbf24", marginTop: "6px" }}>
-                        {row.qtyWarning} — tap actual quantity:
-                      </div>
-                    )}
 
                     {row.doubtful && (row.suggestions || []).length > 0 && (
                       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>

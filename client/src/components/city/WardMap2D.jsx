@@ -24,9 +24,9 @@ const STATUS_COLORS = { Sent: "#55B9EF", Seen: "#A69AE8", Yes: "#51BD83", No: "#
 function layerStyle(layer, ward, wardUnits, variant) {
   const neutral = variant === "blueprint" ? "#1B2B4D" : "#E3E7EE";
   if (layer === "stock") {
-    const qty = wardUnits.reduce((s, u) => s + (u.holder?.isOpen ? u.holder.quantity : 0), 0);
+    const qty = wardUnits.reduce((s, u) => s + (u.holder?.isOpen ? 1 : 0), 0);
     if (!qty) return { fill: neutral, opacity: variant === "blueprint" ? 0.5 : 0.9, value: null };
-    const k = Math.min(1, qty / 12);
+    const k = Math.min(1, qty / 3);
     return { fill: "#F28C28", opacity: 0.35 + k * 0.55, value: qty };
   }
   if (layer === "response") {

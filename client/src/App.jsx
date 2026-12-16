@@ -13,6 +13,7 @@ import { LoansPage } from "./pages/LoansPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { StockPage } from "./pages/StockPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
 
 const OverviewPage = lazy(() => import("./pages/OverviewPage").then((m) => ({ default: m.OverviewPage })));
 const MonitorPage = lazy(() => import("./pages/MonitorPage").then((m) => ({ default: m.MonitorPage })));
@@ -107,6 +108,7 @@ export default function App() {
             <Route path="stock" element={<StockPage />} />
             <Route path="handover" element={<HandoverPage />} />
             <Route path="loans" element={<LoansPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

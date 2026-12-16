@@ -10,7 +10,6 @@ import { WardMap2D } from "./WardMap2D";
 /** Which route gets which scene mode. */
 function modeForPath(pathname) {
   if (pathname.startsWith("/app/overview")) return "interactive";
-  if (pathname.startsWith("/app/monitor")) return "paused";
   return "ambient";
 }
 

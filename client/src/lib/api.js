@@ -109,6 +109,7 @@ export const api = {
   getMe: () => apiFetch("/api/auth/me"),
 
   // Stock
+  getStockCatalog: () => apiFetch("/api/stock/catalog"),
   getStock: (q = "") => apiFetch(q ? `/api/stock?q=${encodeURIComponent(q)}` : "/api/stock"),
   createStock: (payload) => apiFetch("/api/stock", { method: "POST", body: payload }),
   updateStock: (id, payload) => apiFetch(`/api/stock/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),

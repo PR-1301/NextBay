@@ -272,7 +272,7 @@ export function NagpurNetworkMap({ onToggleTheme, siteTheme = "dark" }) {
                     <div>
                       <dt>{L.stock}</dt>
                       <dd>
-                        {unit.holder.isOpen ? `${unit.holder.quantity} pcs · ${unit.holder.replyBadge}` : L.closed}
+                        {unit.holder.isOpen ? unit.holder.replyBadge : L.closed}
                       </dd>
                     </div>
                   </>

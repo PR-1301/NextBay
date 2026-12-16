@@ -80,7 +80,7 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
 
   // 1. Check requester's own stock first
   const { rows: ownRows } = await query(
-    `SELECT * FROM stock_items WHERE unit_id = $1 AND quantity > 0`,
+    `SELECT * FROM stock_items WHERE unit_id = $1`,
     [requesterUnitId]
   );
   const ownStockMatch =
@@ -92,7 +92,7 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
             u.address, u.phone, u.trust_score, u.telegram_chat_id
      FROM stock_items s
      JOIN units u ON u.id = s.unit_id
-     WHERE s.unit_id <> $1 AND s.shared = TRUE AND s.quantity > 0`,
+     WHERE s.unit_id <> $1 AND s.shared = TRUE`,
     [requesterUnitId]
   );
 
@@ -128,7 +128,6 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
       phone: row.phone,
       partListed: row.cleaned_name,
       partCode: row.part_code,
-      quantityAvailable: row.quantity,
       unitMeasure: row.unit_measure,
       updatedAt: row.updated_at,
       tier: match.tier,
@@ -153,8 +152,6 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
       ? {
           id: ownStockMatch.id,
           cleanedName: ownStockMatch.cleaned_name,
-          quantity: ownStockMatch.quantity,
-          unit: ownStockMatch.unit_measure,
         }
       : null,
     holders,

@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
   Bell,
   ExternalLink,
-  Globe,
   Handshake,
   LayoutDashboard,
   LogOut,
   MessageCircle,
   Moon,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   RefreshCw,
   ShieldCheck,
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { useSiteTheme } from "../site/useSiteTheme";
+import { useReveal } from "../hooks/useReveal";
+import { LangSelect } from "./LangSelect";
 import { BrandLogo } from "./BrandLogo";
 import { CityProvider } from "./city/CityProvider";
 import { useClusterData } from "./dashboard/useClusterData";
@@ -180,7 +183,7 @@ function TelegramConnectMenu() {
 }
 
 function ProfileMenu({ onSwitchRole }) {
-  const { t, user, lang, setLang, logout, authMode, telegramInfo, refreshTelegramLink } = useApp();
+  const { t, user, logout, authMode, telegramInfo, refreshTelegramLink } = useApp();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, setOpen);
@@ -229,9 +232,7 @@ function ProfileMenu({ onSwitchRole }) {
               <RefreshCw size={15} /> {isFactory ? t.appNav.toDealerView : t.appNav.toFactoryView}
             </button>
           )}
-          <button type="button" role="menuitem" className="menu__item" onClick={() => setLang(lang === "en" ? "hi" : "en")}>
-            <Globe size={15} /> {d.nav.language}: {lang === "en" ? "English → हिंदी" : "हिंदी → English"}
-          </button>
+          <LangSelect className="lang-select--menu" />
           {telegramInfo?.deepLink ? (
             <a
               role="menuitem"
@@ -296,12 +297,130 @@ function ThemeSwitch() {
   );
 }
 
+const DESKTOP_QUERY = "(min-width: 768px)";
+
+function useIsDesktop() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(DESKTOP_QUERY);
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(DESKTOP_QUERY).matches
+  );
+}
+
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      const saved = localStorage.getItem("sparelink-sidebar");
+      if (saved) return saved === "collapsed";
+    } catch {
+      /* storage unavailable */
+    }
+    return window.innerWidth < 1200;
+  });
+  const toggle = () =>
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem("sparelink-sidebar", v ? "open" : "collapsed");
+      } catch {
+        /* storage unavailable */
+      }
+      return !v;
+    });
+  return [collapsed, toggle];
+}
+
+function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
+  const { user, t } = useApp();
+  const navigate = useNavigate();
+  const { alerts } = useClusterData();
+  const isFactory = user.role === "factory";
+  const items = [...navItems.filter((i) => !i.mobileOnly)];
+  items.splice(1, 0, { to: "/app/notifications", label: t.dash.nav.notifications, icon: Bell, count: alerts.length });
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  return (
+    <aside className="sidebar">
+      <div className="sidebar__head">
+        <button type="button" className="sidebar__brand" onClick={() => navigate("/app/overview")} aria-label="SpareLink — overview">
+          <BrandLogo size={38} />
+          <span className="sidebar__wordmark">
+            SpareLink
+            <small title={user.unit.name}>{user.unit.name}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="sidebar__toggle"
+          onClick={onToggle}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+        >
+          <ToggleIcon size={17} />
+        </button>
+      </div>
+
+      {isFactory && (
+        <button type="button" className="sidebar__cta" onClick={() => navigate("/app/line-down")} title={t.appNav.lineDown}>
+          <AlertTriangle size={18} />
+          <span className="sidebar__label">{t.appNav.lineDown}</span>
+        </button>
+      )}
+
+      <nav className="sidebar__nav" aria-label="Primary">
+        {items.map((item, index) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => `sidebar__link ${isActive ? "is-active" : ""}`}
+                style={{ "--i": index }}
+                title={collapsed ? item.label : undefined}
+              >
+                <span className="sidebar__icon">
+                  <Icon size={19} strokeWidth={1.9} />
+                </span>
+                <span className="sidebar__label">{item.label}</span>
+                {item.dot && <span className="sidebar__dot" />}
+                {item.count > 0 && (
+                  <span key={item.count} className="sidebar__count">
+                    {item.count > 99 ? "99+" : item.count}
+                  </span>
+                )}
+              </NavLink>
+            );
+          })}
+      </nav>
+
+      <div className="sidebar__foot">
+        <div className="sidebar__tools">
+          <TelegramConnectMenu />
+          <ThemeSwitch />
+        </div>
+        <LangSelect className="lang-select--side" />
+        <div className="sidebar__user">
+          <ProfileMenu onSwitchRole={onSwitchRole} />
+          <span className="sidebar__who">
+            <b>{user.name}</b>
+            <small>{isFactory ? t.appNav.factoryRole : t.appNav.dealerRole}</small>
+          </span>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 function ShellInner() {
-  const { user, lang, setLang, t, switchRole, activeHandover, incomingAlerts, authMode } = useApp();
+  const { user, t, switchRole, activeHandover, incomingAlerts, authMode } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const d = t.dash;
   const isFactory = user.role === "factory";
+  const desktop = useIsDesktop();
+  useReveal(location.pathname);
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
 
   const variant = location.pathname.startsWith("/app/overview")
     ? "overview"
@@ -334,10 +453,14 @@ function ShellInner() {
   };
 
   return (
-    <div className={`shell shell--${variant}`}>
+    <div className={`shell shell--${variant}${desktop ? " shell--side" : ""}${desktop && collapsed ? " is-collapsed" : ""}`}>
+      <span key={`route-${location.pathname}`} className="route-sweep" aria-hidden="true" />
       <a className="skip-link" href="#main">
         Skip to content
       </a>
+      {desktop ? (
+        <Sidebar navItems={navItems} collapsed={collapsed} onToggle={toggleCollapsed} onSwitchRole={handleRoleSwitch} />
+      ) : (
       <header className="topnav" role="banner">
         <button type="button" className="topnav__brand" onClick={() => navigate("/app/overview")} aria-label="SpareLink — overview">
           <BrandLogo size={34} />
@@ -367,15 +490,7 @@ function ShellInner() {
 
         <div className="topnav__actions">
           <ThemeSwitch />
-          <button
-            type="button"
-            className="nav-icon-btn hide-sm"
-            onClick={() => setLang(lang === "en" ? "hi" : "en")}
-            aria-label={d.nav.language}
-            title={d.nav.language}
-          >
-            <span className="nav-icon-btn__text">{lang === "en" ? "हि" : "EN"}</span>
-          </button>
+          <LangSelect className="hide-sm" />
           <TelegramConnectMenu />
           <NotificationsMenu />
           {isFactory && (
@@ -391,6 +506,7 @@ function ShellInner() {
           <ProfileMenu onSwitchRole={handleRoleSwitch} />
         </div>
       </header>
+      )}
 
       {authMode === "demo" && (
         <div role="status" className="offline-banner">

@@ -166,7 +166,7 @@ export async function acceptRequestOffer({
 
     const { rows: candidates } = await client.query(
       `SELECT * FROM stock_items
-       WHERE unit_id = $1 AND shared = TRUE AND quantity > 0
+       WHERE unit_id = $1 AND shared = TRUE
        ORDER BY id
        FOR UPDATE`,
       [winningHolderId]
@@ -177,32 +177,20 @@ export async function acceptRequestOffer({
         match: classifyMatchTier(requestRow.normalized_part_key || {}, row, requestRow.raw_query),
       }))
       .filter((c) => c.match)
-      .sort((a, b) => a.match.tier - b.match.tier || b.row.quantity - a.row.quantity);
+      .sort((a, b) => a.match.tier - b.match.tier);
 
     const offered = winningAlert.offered_terms || {};
     const requestedQty = requestRow.quantity || 1;
+    // Stock counts are not tracked: the holder checked their shelf before replying.
     let reserveQty = requestedQty;
     if (winningAlert.status === "partial") {
-      const best = Math.max(0, ...matching.map((c) => c.row.quantity));
-      const offeredQty = Number.parseInt(offered.quantity, 10) || best;
+      const offeredQty = Number.parseInt(offered.quantity, 10) || requestedQty;
       reserveQty = Math.max(1, Math.min(requestedQty, offeredQty));
     }
 
-    let stockItem = null;
-    if (stockId) {
-      const chosen = matching.find((c) => c.row.id === stockId && c.row.quantity >= reserveQty);
-      stockItem = chosen?.row || null;
-    }
-    stockItem ||= matching.find((c) => c.row.quantity >= reserveQty)?.row || null;
-    if (!stockItem) {
-      throw httpError(409, `${holderUnit.company_name} no longer has ${reserveQty} matching unit(s) in shared stock`);
-    }
-
-    await client.query(
-      `UPDATE stock_items SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2`,
-      [reserveQty, stockItem.id]
-    );
-    const reservedStockId = stockItem.id;
+    const stockItem =
+      (stockId && matching.find((c) => c.row.id === stockId)?.row) || matching[0]?.row || null;
+    const reservedStockId = stockItem?.id || null;
 
     // Terms come from the holder's own reply, never from the requester's client.
     const defaultType = holderUnit.unit_type === "dealer" ? "sell" : "lend";
@@ -533,14 +521,6 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
       throw httpError(400, "Verify the 4-digit pickup code before marking Line Running");
     }
 
-    // Restore reserved stock if solved another way before pickup verification
-    if (!solvedByPart && row.status === "awaiting_pickup" && row.stock_item_id) {
-      await client.query(
-        `UPDATE stock_items SET quantity = quantity + $1, updated_at = NOW() WHERE id = $2`,
-        [row.quantity, row.stock_item_id]
-      );
-    }
-
     const startedMs = new Date(row.started_at).getTime();
     const downtimeMin = Math.max(1, Math.round((Date.now() - startedMs) / 60000));
     const hourlyCost = Number(row.hourly_downtime_cost) || 15000;
@@ -734,12 +714,6 @@ export async function cancelHandover({ handoverId, actorUnitId }) {
     }
     if (row.status !== "awaiting_pickup") {
       throw httpError(400, "Only a handover that is still awaiting pickup can be cancelled");
-    }
-    if (row.stock_item_id) {
-      await client.query(
-        `UPDATE stock_items SET quantity = quantity + $1, updated_at = NOW() WHERE id = $2`,
-        [row.quantity, row.stock_item_id]
-      );
     }
     await client.query(`DELETE FROM handovers WHERE id = $1`, [handoverId]);
     await client.query(`UPDATE requests SET status = 'cancelled' WHERE id = $1`, [row.request_id]);

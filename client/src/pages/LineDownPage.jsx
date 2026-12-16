@@ -13,6 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { LeafletMap } from "../components/LeafletMap";
+import { PartSearch } from "../components/PartSearch";
 import { useApp } from "../context/useApp";
 import { useNow } from "../hooks/useNow";
 import { api, compressImageToJpegBase64 } from "../lib/api";
@@ -41,6 +42,7 @@ export function LineDownPage() {
     chosenView === "matches" || chosenView === null ? (activeRequest ? "matches" : "trigger") : chosenView;
   const [inputMode, setInputMode] = useState("type"); // 'type' | 'photo'
   const [queryText, setQueryText] = useState("");
+  const [pickedPart, setPickedPart] = useState(null);
   const [qty, setQty] = useState(1);
   const [machine, setMachine] = useState(user?.unit?.machines?.[0] || "Lathe Line 2");
   const [pickedHolderId, setSelectedHolderId] = useState(null);
@@ -95,7 +97,6 @@ export function LineDownPage() {
   const ownStockMatch = firstWord
     ? stock.find(
         (s) =>
-          s.quantity > 0 &&
           (s.cleanedName.toLowerCase().includes(firstWord) ||
             (s.partKey?.code || "").toLowerCase().includes(firstWord))
       )
@@ -154,7 +155,18 @@ export function LineDownPage() {
     setError("");
     setView("matching");
     try {
-      await startLineDown({ rawQuery: trimmedQuery, quantity: qty, machine });
+      // A part picked from the suggestions carries its exact key, unless the text was edited since.
+      const partKey =
+        pickedPart?.name === trimmedQuery
+          ? {
+              category: pickedPart.category || "General",
+              code: pickedPart.code || "",
+              dimensions: pickedPart.dimensions || "",
+              variant: pickedPart.variant || "",
+              brand: pickedPart.brand || "Generic",
+            }
+          : undefined;
+      await startLineDown({ rawQuery: trimmedQuery, partKey, quantity: qty, machine });
       setSelectedHolderId(null);
       setPickedIds(null);
       setView("matches");
@@ -324,21 +336,14 @@ export function LineDownPage() {
         <form onSubmit={handleConfirmPart} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {inputMode === "type" ? (
             <div>
-              <input
-                required
+              <PartSearch
                 value={queryText}
-                onChange={(e) => setQueryText(e.target.value)}
-                placeholder={t.lineDown.placeholder}
-                style={{
-                  width: "100%",
-                  padding: "13px 14px",
-                  borderRadius: "12px",
-                  background: "rgba(var(--c-tint), 0.05)",
-                  border: "1px solid rgba(var(--c-tint), 0.15)",
-                  color: "var(--c-strong)",
-                  fontSize: "1rem",
-                  outline: "none",
+                onChange={setQueryText}
+                onPick={(item) => {
+                  setQueryText(item.name);
+                  setPickedPart(item);
                 }}
+                placeholder={f.searchSpares}
               />
             </div>
           ) : (
@@ -380,8 +385,7 @@ export function LineDownPage() {
             >
               <Info size={17} style={{ flexShrink: 0, marginTop: "2px" }} />
               <span>
-                {t.lineDown.ownStockPrefix} <strong>{ownStockMatch.cleanedName}</strong> ({ownStockMatch.quantity}{" "}
-                {ownStockMatch.unit}). {t.lineDown.ownStockSuffix}
+                {t.lineDown.ownStockPrefix} <strong>{ownStockMatch.cleanedName}</strong>. {t.lineDown.ownStockSuffix}
               </span>
             </div>
           )}
@@ -717,7 +721,7 @@ export function LineDownPage() {
                     <div>
                       <div style={{ fontWeight: 700, color: "var(--c-strong)", fontSize: "0.98rem" }}>{h.unitName}</div>
                       <div className="font-mono" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                        {h.partListed} × {h.quantity}
+                        {h.partListed}
                       </div>
                     </div>
                   </div>

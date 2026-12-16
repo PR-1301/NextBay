@@ -29,10 +29,6 @@ function HolderFacts({ h, d, status, pending }) {
         </dd>
       </div>
       <div>
-        <dt>{d.panel.qty}</dt>
-        <dd className="num">{h.quantity}</dd>
-      </div>
-      <div>
         <dt>{d.panel.terms}</dt>
         <dd>{terms}</dd>
       </div>
@@ -139,7 +135,7 @@ export function LocationPanel() {
                   <span className="unit-list__dot" style={{ background: u.color }} />
                   <span className="unit-list__name">
                     {u.name}
-                    <small>{u.holder ? `${u.holder.partListed} · ${u.holder.quantity} pcs` : kindLabel(u, d)}</small>
+                    <small>{u.holder ? u.holder.partListed : kindLabel(u, d)}</small>
                   </span>
                   <ArrowUpRight size={14} />
                 </button>
@@ -200,7 +196,7 @@ export function LocationPanel() {
               <div className="holder__facts">
                 <span className={`holder__avail ${h.isOpen ? "is-open" : ""}`}>
                   <span className={`status-dot ${h.isOpen ? "is-on" : "is-off"}`} />
-                  {fmt(d.panel.inStock, { n: h.quantity })} · {h.isOpen ? d.panel.openNow : d.panel.closedNow}
+                  {h.isOpen ? d.panel.openNow : d.panel.closedNow}
                 </span>
                 <span>{terms}</span>
                 <span>

@@ -1,3 +1,4 @@
+import { CountUp } from "../components/CountUp";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Boxes, Gauge, Map as MapIcon, Radio, Rss, Wallet } from "lucide-react";
@@ -46,7 +47,10 @@ export function MonitorPage() {
   const [sel, setSel] = useState(null);
   const elapsed = useElapsed(activeHandover?.status === "line_running" ? null : activeRequest?.startedAt);
 
-  const stockMax = Math.max(1, ...stock.map((s) => s.quantity));
+  const stockByCategory = Object.entries(
+    stock.reduce((acc, s) => ({ ...acc, [s.partKey.category]: (acc[s.partKey.category] || 0) + 1 }), {})
+  );
+  const stockMax = Math.max(1, ...stockByCategory.map(([, n]) => n));
   const loanGroups = ["Overdue", "Due soon", "Open", "Settled"].map((st) => ({
     st,
     value: loans.filter((l) => l.status === st).reduce((s, l) => s + l.agreedPrice * (l.quantity || 1), 0),
@@ -187,15 +191,15 @@ export function MonitorPage() {
                 <Boxes size={15} /> {m.stockLevels}
               </h2>
             </header>
-            <div className="col-chart" role="img" aria-label={stock.map((s) => `${s.partKey.code}: ${s.quantity}`).join(", ")}>
-              {stock.map((s, i) => (
-                <div key={s.id} className="col-chart__col">
-                  <span className="col-chart__val mono">{s.quantity}</span>
+            <div className="col-chart" role="img" aria-label={stockByCategory.map(([cat, n]) => `${cat}: ${n}`).join(", ")}>
+              {stockByCategory.map(([cat, n], i) => (
+                <div key={cat} className="col-chart__col">
+                  <span className="col-chart__val mono"><CountUp value={n} /></span>
                   <span
                     className="col-chart__bar"
-                    style={{ "--h": `${(s.quantity / stockMax) * 100}%`, "--c": s.shared ? "#23B8A4" : "#2864C5", animationDelay: `${i * 90}ms` }}
+                    style={{ "--h": `${(n / stockMax) * 100}%`, "--c": "#23B8A4", animationDelay: `${i * 90}ms` }}
                   />
-                  <span className="col-chart__label mono">{s.partKey.code}</span>
+                  <span className="col-chart__label mono">{cat}</span>
                 </div>
               ))}
             </div>
@@ -214,7 +218,7 @@ export function MonitorPage() {
                   <span className="hbar-chart__track">
                     <span className="hbar-chart__fill" style={{ "--w": `${(g.value / loanMax) * 100}%`, "--c": g.color, animationDelay: `${i * 90}ms` }} />
                   </span>
-                  <span className="hbar-chart__val mono">{formatINR(g.value)}</span>
+                  <span className="hbar-chart__val mono"><CountUp value={g.value} format={formatINR} /></span>
                 </div>
               ))}
             </div>
@@ -226,8 +230,8 @@ export function MonitorPage() {
                 <Rss size={15} /> {m.feed}
               </h2>
             </header>
-            <ol className="mon-feed">
-              {activity.slice(0, 7).map((a) => (
+            <ol className="mon-feed" tabIndex={0} aria-label={m.feed}>
+              {activity.map((a) => (
                 <li key={a.id} className={`tone-${a.tone}`}>
                   <span className="mon-feed__text">{a.text}</span>
                   <span className="mon-feed__when mono">{a.when}</span>
