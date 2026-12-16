@@ -124,3 +124,6 @@ CREATE TABLE IF NOT EXISTS loans (
 CREATE INDEX IF NOT EXISTS idx_loans_lender_unit_id ON loans(lender_unit_id);
 CREATE INDEX IF NOT EXISTS idx_loans_borrower_unit_id ON loans(borrower_unit_id);
 CREATE INDEX IF NOT EXISTS idx_loans_status ON loans(status);
+
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS disputed_at TIMESTAMPTZ;
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS dispute_reason TEXT;

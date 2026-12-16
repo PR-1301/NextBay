@@ -11,132 +11,227 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { MOCK_HOLDERS } from "../data/mockData";
+import { fmt } from "../lib/format";
+
+function HandoverList({ handovers, activeId, onSelect, f }) {
+  const label = { awaiting_pickup: f.statusAwaiting, handed_over: f.statusHandedOver, line_running: f.statusRunning };
+  return (
+    <div className="glass-panel" style={{ borderRadius: "22px", padding: "18px" }}>
+      <h3 className="font-display" style={{ fontSize: "1.05rem", color: "var(--c-strong)", marginBottom: "10px" }}>
+        {f.otherHandovers}
+      </h3>
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        {handovers.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            onClick={() => onSelect(h.id)}
+            className="btn-secondary"
+            style={{
+              justifyContent: "space-between",
+              textAlign: "left",
+              borderColor: h.id === activeId ? "var(--brand-accent)" : undefined,
+            }}
+          >
+            <span>
+              {h.partName} × {h.quantity} · {h.role === "holder" ? h.requester.unitName : h.holder.unitName}
+            </span>
+            <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>{label[h.status] || h.status}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function HandoverPage() {
-  const { activeHandover, acceptOffer, verifyPickupCode, markLineRunning, clusterStats, t } = useApp();
+  const {
+    user,
+    authMode,
+    activeHandover,
+    handovers,
+    selectHandover,
+    acceptOffer,
+    verifyPickupCode,
+    regeneratePickupCode,
+    cancelHandover,
+    markLineRunning,
+    clusterStats,
+    t,
+  } = useApp();
   const navigate = useNavigate();
+  const f = t.flow;
 
   const [codeInput, setCodeInput] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const run = async (action) => {
+    setErrorMsg("");
+    setBusy(true);
+    try {
+      await action();
+    } catch (err) {
+      setErrorMsg(err?.message || f.genericError);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!activeHandover) {
     return (
-      <div className="glass-panel" style={{ borderRadius: "22px", padding: "32px", textAlign: "center", maxWidth: "540px" }}>
-        <ShieldCheck size={34} color="#55B9EF" style={{ marginBottom: "10px" }} />
-        <h2 className="font-display" style={{ fontSize: "1.35rem", color: "#fff" }}>
-          {t.handover.noActiveTitle}
-        </h2>
-        <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", margin: "8px 0 20px" }}>
-          {t.handover.noActiveDesc}
-        </p>
-        <div style={{ display: "flex", justifyContent: "center", gap: "10px", flexWrap: "wrap" }}>
-          <button type="button" onClick={() => navigate("/app/line-down")} className="btn-primary">
-            {t.handover.openLineDown}
-          </button>
-          <button
-            type="button"
-            onClick={() => acceptOffer(MOCK_HOLDERS[0])}
-            className="btn-secondary"
-          >
-            {t.handover.loadSample}
-          </button>
+      <div style={{ display: "flex", flexDirection: "column", gap: "16px", maxWidth: "540px" }}>
+        <div className="glass-panel" style={{ borderRadius: "22px", padding: "32px", textAlign: "center" }}>
+          <ShieldCheck size={34} color="#55B9EF" style={{ marginBottom: "10px" }} />
+          <h2 className="font-display" style={{ fontSize: "1.35rem", color: "var(--c-strong)" }}>
+            {t.handover.noActiveTitle}
+          </h2>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", margin: "8px 0 20px" }}>
+            {t.handover.noActiveDesc}
+          </p>
+          <div style={{ display: "flex", justifyContent: "center", gap: "10px", flexWrap: "wrap" }}>
+            <button type="button" onClick={() => navigate(user?.role === "dealer" ? "/app/requests" : "/app/line-down")} className="btn-primary">
+              {user?.role === "dealer" ? t.appNav.requests : t.handover.openLineDown}
+            </button>
+            {authMode === "demo" && (
+              <button type="button" onClick={() => acceptOffer(MOCK_HOLDERS[0])} className="btn-secondary">
+                {t.handover.loadSample}
+              </button>
+            )}
+          </div>
         </div>
+        {handovers.length > 0 && (
+          <HandoverList handovers={handovers} activeId={null} onSelect={selectHandover} f={f} />
+        )}
       </div>
     );
   }
 
+  const demo = authMode === "demo";
+  const isHolder = activeHandover.role === "holder";
+  const other = isHolder ? activeHandover.requester : activeHandover.holder;
+  const hasLocation = activeHandover.holder.lat != null && activeHandover.holder.lng != null;
+
   const handleVerify = async (e) => {
     e.preventDefault();
+    setErrorMsg("");
     const res = await verifyPickupCode(codeInput.trim());
     if (!res.ok) {
-      if (res.error) {
-        setErrorMsg(res.error);
-      } else if (res.attempts >= 3) {
-        setErrorMsg("3 wrong attempts. Please call the other unit directly to confirm.");
-      } else {
-        setErrorMsg(
-          activeHandover.hasPlaintextCode
-            ? `Incorrect code (${res.attempts}/3). Try ${activeHandover.pickupCode}.`
-            : `Incorrect code (${res.attempts}/3). Check your Telegram Bot for the 4-digit pickup code.`
-        );
-      }
+      setErrorMsg(res.error || fmt(f.incorrectDemo, { n: res.attempts }));
     } else {
-      setErrorMsg("");
+      setCodeInput("");
     }
+  };
+
+  const handleNewCode = () => {
+    if (activeHandover.pickupCode && !window.confirm(f.confirmNewCode)) return;
+    run(regeneratePickupCode);
+  };
+
+  const handleCancel = () => {
+    if (!window.confirm(f.confirmCancelHandover)) return;
+    run(cancelHandover);
   };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "740px" }}>
       <div>
-        <div style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--brand-accent)" }}>
-          {t.handover.eyebrow}
+        <div style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--c-accent-text)" }}>
+          {t.handover.eyebrow} · {isHolder ? f.youAreHolder : f.youAreRequester}
         </div>
-        <h1 className="font-display" style={{ fontSize: "1.65rem", color: "#fff" }}>
+        <h1 className="font-display" style={{ fontSize: "1.65rem", color: "var(--c-strong)" }}>
           {activeHandover.partName} × {activeHandover.quantity}
         </h1>
       </div>
 
-      {/* Pickup Details Card */}
       <div className="glass-panel" style={{ borderRadius: "22px", padding: "22px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "16px", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{t.handover.holderUnit}</div>
-            <div className="font-display" style={{ fontSize: "1.2rem", color: "#fff" }}>
-              {activeHandover.holder.unitName}
+            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+              {isHolder ? f.requesterUnit : t.handover.holderUnit}
+            </div>
+            <div className="font-display" style={{ fontSize: "1.2rem", color: "var(--c-strong)" }}>
+              {other.unitName}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px", fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-              <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <MapPin size={14} color="#F28C28" /> {activeHandover.holder.address}
-              </span>
-              <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <Phone size={14} color="#55B9EF" /> {activeHandover.holder.phone}
-              </span>
+              {other.address && (
+                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <MapPin size={14} color="#F28C28" /> {other.address}
+                </span>
+              )}
+              {other.phone && (
+                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <Phone size={14} color="#55B9EF" /> {other.phone}
+                </span>
+              )}
             </div>
           </div>
 
-          <div
-            style={{
-              padding: "14px 20px",
-              borderRadius: "16px",
-              background: "rgba(85, 185, 239, 0.1)",
-              border: "1px solid rgba(85, 185, 239, 0.35)",
-              textAlign: "center",
-            }}
-          >
-            <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.12em", color: "var(--brand-accent)", fontWeight: 700 }}>
-              {t.handover.pickupCode}
+          {!isHolder && activeHandover.status === "awaiting_pickup" && (
+            <div
+              style={{
+                padding: "14px 20px",
+                borderRadius: "16px",
+                background: "rgba(85, 185, 239, 0.1)",
+                border: "1px solid rgba(85, 185, 239, 0.35)",
+                textAlign: "center",
+                maxWidth: "280px",
+              }}
+            >
+              <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.12em", color: "var(--c-accent-text)", fontWeight: 700 }}>
+                {t.handover.pickupCode}
+              </div>
+              <div className="font-mono" data-testid="pickup-code" style={{ fontSize: "2rem", fontWeight: 700, color: "var(--c-strong)", letterSpacing: "0.18em" }}>
+                {activeHandover.pickupCode || "••••"}
+              </div>
+              <p style={{ fontSize: "0.74rem", color: "var(--text-secondary)", margin: "6px 0 10px" }}>
+                {activeHandover.pickupCode ? f.codeHint : f.codeHidden}
+              </p>
+              <button type="button" disabled={busy} onClick={handleNewCode} className="btn-secondary" style={{ fontSize: "0.78rem" }}>
+                {f.newCode}
+              </button>
             </div>
-            <div className="font-mono" style={{ fontSize: "2rem", fontWeight: 700, color: "#fff", letterSpacing: "0.18em" }}>
-              {activeHandover.pickupCode}
-            </div>
-          </div>
+          )}
         </div>
 
         <div style={{ marginTop: "16px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
-          <a
-            href={`https://www.openstreetmap.org/?mlat=${activeHandover.holder.lat}&mlon=${activeHandover.holder.lng}#map=16/${activeHandover.holder.lat}/${activeHandover.holder.lng}`}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-secondary"
-          >
-            <Navigation size={15} />
-            <span>{t.handover.navigate}</span>
-          </a>
+          {!isHolder && hasLocation && (
+            <a
+              href={`https://www.openstreetmap.org/?mlat=${activeHandover.holder.lat}&mlon=${activeHandover.holder.lng}#map=16/${activeHandover.holder.lat}/${activeHandover.holder.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary"
+            >
+              <Navigation size={15} />
+              <span>{t.handover.navigate}</span>
+            </a>
+          )}
+          {activeHandover.status === "awaiting_pickup" && (
+            <button type="button" disabled={busy} onClick={handleCancel} className="btn-secondary">
+              {f.cancelHandover}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Step A: Holder Enters Pickup Code */}
-      {activeHandover.status === "awaiting_pickup" && (
+      {errorMsg && (
+        <div role="alert" style={{ fontSize: "0.86rem", color: "#e06060" }}>
+          {errorMsg}
+        </div>
+      )}
+
+      {activeHandover.status === "awaiting_pickup" && (isHolder || demo) && (
         <form onSubmit={handleVerify} className="glass-panel" style={{ borderRadius: "22px", padding: "22px" }}>
-          <h3 className="font-display" style={{ fontSize: "1.15rem", color: "#fff", marginBottom: "6px" }}>
+          <h3 className="font-display" style={{ fontSize: "1.15rem", color: "var(--c-strong)", marginBottom: "6px" }}>
             {t.handover.gateTitle}
           </h3>
           <p style={{ fontSize: "0.86rem", color: "var(--text-secondary)", margin: "0 0 14px" }}>
-            {t.handover.gateDesc}
+            {f.holderGate}
           </p>
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <input
               type="text"
+              inputMode="numeric"
               maxLength={4}
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
@@ -146,9 +241,9 @@ export function HandoverPage() {
                 width: "180px",
                 padding: "12px 14px",
                 borderRadius: "12px",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(255,255,255,0.16)",
-                color: "#fff",
+                background: "rgba(var(--c-tint), 0.05)",
+                border: "1px solid rgba(var(--c-tint), 0.16)",
+                color: "var(--c-strong)",
                 fontSize: "1.1rem",
                 letterSpacing: "0.2em",
                 textAlign: "center",
@@ -159,12 +254,16 @@ export function HandoverPage() {
               <span>{t.handover.confirmHandover}</span>
             </button>
           </div>
-          {errorMsg && <div style={{ marginTop: "10px", fontSize: "0.84rem", color: "#F48A8A" }}>{errorMsg}</div>}
         </form>
       )}
 
-      {/* Step B: Line Running Button */}
-      {activeHandover.status === "handed_over" && (
+      {activeHandover.status === "handed_over" && isHolder && (
+        <div className="glass-panel" style={{ borderRadius: "22px", padding: "22px", color: "var(--text-secondary)" }}>
+          {f.waitingForRequester}
+        </div>
+      )}
+
+      {activeHandover.status === "handed_over" && !isHolder && (
         <div
           className="glass-panel"
           style={{
@@ -174,16 +273,17 @@ export function HandoverPage() {
             textAlign: "center",
           }}
         >
-          <div style={{ fontSize: "0.84rem", color: "#34d399", fontWeight: 700, marginBottom: "8px" }}>
+          <div style={{ fontSize: "0.84rem", color: "var(--c-ok-text)", fontWeight: 700, marginBottom: "8px" }}>
             {t.handover.handedOverBadge}
           </div>
-          <h3 className="font-display" style={{ fontSize: "1.35rem", color: "#fff", marginBottom: "16px" }}>
+          <h3 className="font-display" style={{ fontSize: "1.35rem", color: "var(--c-strong)", marginBottom: "16px" }}>
             {t.handover.fittedPrompt}
           </h3>
           <div style={{ display: "flex", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
             <button
               type="button"
-              onClick={() => markLineRunning(true)}
+              disabled={busy}
+              onClick={() => run(() => markLineRunning(true))}
               style={{
                 padding: "14px 28px",
                 borderRadius: "14px",
@@ -201,7 +301,7 @@ export function HandoverPage() {
               <CheckCircle2 size={18} />
               <span>{t.handover.lineRunningBtn}</span>
             </button>
-            <button type="button" onClick={() => markLineRunning(false)} className="btn-secondary">
+            <button type="button" disabled={busy} onClick={() => run(() => markLineRunning(false))} className="btn-secondary">
               {t.handover.solvedAnotherWay}
             </button>
           </div>
@@ -223,8 +323,8 @@ export function HandoverPage() {
             <CheckCircle2 size={20} />
             <span>{t.handover.runningBadge}</span>
           </div>
-          <h3 className="font-display" style={{ fontSize: "1.5rem", color: "#fff", marginTop: "8px" }}>
-            {t.handover.lineDownFor} {activeHandover.downtimeMin} {t.handover.minPartFrom}{" "}
+          <h3 className="font-display" style={{ fontSize: "1.5rem", color: "var(--c-strong)", marginTop: "8px" }}>
+            {t.handover.lineDownFor} {activeHandover.downtimeMin ?? "—"} {t.handover.minPartFrom}{" "}
             {activeHandover.holder.unitName}
           </h3>
 
@@ -235,14 +335,14 @@ export function HandoverPage() {
               gap: "12px",
               marginTop: "18px",
               paddingTop: "16px",
-              borderTop: "1px solid rgba(255,255,255,0.1)",
+              borderTop: "1px solid rgba(var(--c-tint), 0.1)",
             }}
           >
             <div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "4px" }}>
                 <TrendingUp size={13} /> {t.handover.clusterSolved}
               </div>
-              <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "#fff" }}>
+              <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--c-strong)" }}>
                 {clusterStats.breakdownsSolved}
               </div>
             </div>
@@ -250,13 +350,13 @@ export function HandoverPage() {
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "4px" }}>
                 <Clock size={13} /> {t.handover.medianDowntime}
               </div>
-              <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "#fff" }}>
+              <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--c-strong)" }}>
                 {clusterStats.medianDowntimeMin} min
               </div>
             </div>
             <div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{t.handover.clusterFillRate}</div>
-              <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "#fff" }}>
+              <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--c-strong)" }}>
                 {clusterStats.clusterFillRate}%
               </div>
             </div>
@@ -268,6 +368,10 @@ export function HandoverPage() {
             </button>
           </div>
         </div>
+      )}
+
+      {handovers.length > 1 && (
+        <HandoverList handovers={handovers} activeId={activeHandover.id} onSelect={selectHandover} f={f} />
       )}
     </div>
   );

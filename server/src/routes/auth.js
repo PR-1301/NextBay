@@ -21,6 +21,7 @@ function formatAuthResponse(row) {
       unitId: row.unit_id,
       name: row.user_name,
       username: row.username || null,
+      isDemo: Boolean(row.is_demo),
     },
     unit: {
       id: row.unit_id,

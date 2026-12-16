@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Bell, Boxes, CircleDot, Handshake } from "lucide-react";
+import { ArrowRight, Bell, Boxes, CheckCircle2, CircleDot, Handshake } from "lucide-react";
 import { useApp } from "../../context/useApp";
 import { fmt, formatINR } from "../../lib/format";
 
@@ -37,7 +37,14 @@ export function AlertsPanel({ alerts, compact = false }) {
   return (
     <section className="float-panel ops-panel">
       <PanelHead icon={Bell} title={d.ops.alerts} count={alerts.length} />
-      {alerts.length === 0 && <p className="muted small">{d.ops.empty}</p>}
+      {alerts.length === 0 && (
+        <div className="ops-empty">
+          <span>
+            <CheckCircle2 size={24} />
+          </span>
+          <p>{d.ops.empty}</p>
+        </div>
+      )}
       <ul className="alert-list">
         {alerts.slice(0, compact ? 3 : 6).map((a) => (
           <li key={a.id}>
@@ -64,6 +71,13 @@ export function ActivityPanel({ activity, limit = 6 }) {
   return (
     <section className="float-panel ops-panel">
       <PanelHead icon={CircleDot} title={t.dash.ops.activity} />
+      {activity.length === 0 && (
+        <div className="ops-empty" aria-hidden="true">
+          <span>
+            <CircleDot size={24} />
+          </span>
+        </div>
+      )}
       <ol className="timeline">
         {activity.slice(0, limit).map((a) => (
           <li key={a.id} style={{ "--c": TONES[a.tone] || TONES.info }}>
@@ -84,6 +98,13 @@ export function StockHealthPanel() {
   return (
     <section className="float-panel ops-panel">
       <PanelHead icon={Boxes} title={d.ops.stock} to="/app/stock" cta={d.ops.viewAll} />
+      {stock.length === 0 && (
+        <div className="ops-empty" aria-hidden="true">
+          <span>
+            <Boxes size={24} />
+          </span>
+        </div>
+      )}
       <ul className="bar-list">
         {stock.map((s, i) => {
           const stale = s.daysAgo > 7;

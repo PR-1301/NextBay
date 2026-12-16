@@ -54,7 +54,7 @@ export function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      await loginAsDemo(presetRole, null, unitId);
+      await loginAsDemo(presetRole, unitId);
       go("/app");
     } catch (err) {
       setError(err?.message || "Demo login failed.");

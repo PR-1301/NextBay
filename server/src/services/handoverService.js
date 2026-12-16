@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { env } from "../config/env.js";
 import { pool, query } from "../db/pool.js";
 import { emitUnitEvent } from "./eventBus.js";
+import { classifyMatchTier } from "./matcher.js";
 import {
   sendHandoverCompletedNotification,
   sendHandoverVerifiedNotification,
@@ -79,9 +80,6 @@ export async function acceptRequestOffer({
   alertId = null,
   holderUnitId = null,
   stockId = null,
-  quantity = null,
-  terms = null,
-  onAccepted = null,
 }) {
   const pickupCode = generatePickupCode();
   const pickupCodeHash = hashPickupCode(pickupCode);
@@ -118,11 +116,15 @@ export async function acceptRequestOffer({
       throw httpError(409, "A handover already exists for this request");
     }
 
-    // Resolve winning wave alert if present
+    if (!["open", "matched"].includes(requestRow.status)) {
+      throw httpError(400, `Cannot accept offer for a ${requestRow.status} request`);
+    }
+
+    // Only a holder that has actually replied Yes or Partial can be accepted.
     let winningAlert = null;
     if (alertId) {
       const { rows } = await client.query(
-        `SELECT * FROM wave_alerts WHERE id = $1 AND request_id = $2`,
+        `SELECT * FROM wave_alerts WHERE id = $1 AND request_id = $2 FOR UPDATE`,
         [alertId, requestId]
       );
       if (rows.length === 0) throw httpError(404, "Wave alert not found for this request");
@@ -131,25 +133,23 @@ export async function acceptRequestOffer({
       const { rows } = await client.query(
         `SELECT * FROM wave_alerts
          WHERE request_id = $1 AND holder_unit_id = $2
-         ORDER BY created_at DESC LIMIT 1`,
+         ORDER BY CASE status WHEN 'yes' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END, created_at DESC
+         LIMIT 1 FOR UPDATE`,
         [requestId, holderUnitId]
       );
       winningAlert = rows[0] || null;
     } else {
-      const { rows } = await client.query(
-        `SELECT * FROM wave_alerts
-         WHERE request_id = $1 AND status IN ('yes', 'partial')
-         ORDER BY CASE WHEN status = 'yes' THEN 0 ELSE 1 END, responded_at DESC NULLS LAST
-         LIMIT 1`,
-        [requestId]
-      );
-      winningAlert = rows[0] || null;
+      throw httpError(400, "Provide holderUnitId or alertId");
     }
 
-    const winningHolderId = holderUnitId || winningAlert?.holder_unit_id;
-    if (!winningHolderId) {
-      throw httpError(400, "Provide holderUnitId or alertId, or wait for a holder to confirm availability");
+    if (!winningAlert || !["yes", "partial"].includes(winningAlert.status)) {
+      throw httpError(409, "This holder has not confirmed availability for the request");
     }
+    if (holderUnitId && holderUnitId !== winningAlert.holder_unit_id) {
+      throw httpError(400, "holderUnitId does not match the selected alert");
+    }
+
+    const winningHolderId = winningAlert.holder_unit_id;
     if (winningHolderId === requesterUnitId) {
       throw httpError(400, "Cannot create a handover with your own unit");
     }
@@ -164,57 +164,54 @@ export async function acceptRequestOffer({
     }
     const holderUnit = holderRows[0];
 
-    const reserveQty = Math.max(1, Number.parseInt(quantity, 10) || requestRow.quantity || 1);
+    const { rows: candidates } = await client.query(
+      `SELECT * FROM stock_items
+       WHERE unit_id = $1 AND shared = TRUE AND quantity > 0
+       ORDER BY id
+       FOR UPDATE`,
+      [winningHolderId]
+    );
+    const matching = candidates
+      .map((row) => ({
+        row,
+        match: classifyMatchTier(requestRow.normalized_part_key || {}, row, requestRow.raw_query),
+      }))
+      .filter((c) => c.match)
+      .sort((a, b) => a.match.tier - b.match.tier || b.row.quantity - a.row.quantity);
 
-    // Resolve and reserve stock item
+    const offered = winningAlert.offered_terms || {};
+    const requestedQty = requestRow.quantity || 1;
+    let reserveQty = requestedQty;
+    if (winningAlert.status === "partial") {
+      const best = Math.max(0, ...matching.map((c) => c.row.quantity));
+      const offeredQty = Number.parseInt(offered.quantity, 10) || best;
+      reserveQty = Math.max(1, Math.min(requestedQty, offeredQty));
+    }
+
     let stockItem = null;
     if (stockId) {
-      const { rows } = await client.query(
-        `SELECT * FROM stock_items WHERE id = $1 AND unit_id = $2 FOR UPDATE`,
-        [stockId, winningHolderId]
-      );
-      if (rows.length === 0) throw httpError(404, "Selected stock item not found");
-      stockItem = rows[0];
-      if (stockItem.quantity < reserveQty) {
-        throw httpError(400, `Insufficient stock (${stockItem.quantity} available, ${reserveQty} needed)`);
-      }
-    } else {
-      const normCode = String(requestRow.normalized_part_key?.code || "").trim();
-      const normCat = String(requestRow.normalized_part_key?.category || "").trim();
-      const { rows } = await client.query(
-        `SELECT * FROM stock_items
-         WHERE unit_id = $1 AND shared = TRUE AND quantity > 0
-         ORDER BY
-           CASE
-             WHEN $2 <> '' AND LOWER(COALESCE(part_code, '')) = LOWER($2) THEN 0
-             WHEN $3 <> '' AND LOWER(COALESCE(category, '')) = LOWER($3) THEN 1
-             ELSE 2
-           END,
-           quantity DESC,
-           updated_at DESC
-         LIMIT 1
-         FOR UPDATE`,
-        [winningHolderId, normCode, normCat]
-      );
-      stockItem = rows[0] || null;
+      const chosen = matching.find((c) => c.row.id === stockId && c.row.quantity >= reserveQty);
+      stockItem = chosen?.row || null;
+    }
+    stockItem ||= matching.find((c) => c.row.quantity >= reserveQty)?.row || null;
+    if (!stockItem) {
+      throw httpError(409, `${holderUnit.company_name} no longer has ${reserveQty} matching unit(s) in shared stock`);
     }
 
-    let reservedStockId = null;
-    if (stockItem && stockItem.quantity >= reserveQty) {
-      await client.query(
-        `UPDATE stock_items SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2`,
-        [reserveQty, stockItem.id]
-      );
-      reservedStockId = stockItem.id;
-    }
+    await client.query(
+      `UPDATE stock_items SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2`,
+      [reserveQty, stockItem.id]
+    );
+    const reservedStockId = stockItem.id;
 
+    // Terms come from the holder's own reply, never from the requester's client.
     const defaultType = holderUnit.unit_type === "dealer" ? "sell" : "lend";
-    const baseTerms = winningAlert?.offered_terms || {};
+    const termType = offered.type === "sell" || offered.type === "lend" ? offered.type : defaultType;
     const resolvedTerms = {
-      type: terms?.type || baseTerms.type || defaultType,
-      price: Number(terms?.price ?? baseTerms.price ?? 0),
-      lendingFee: Number(terms?.lendingFee ?? baseTerms.lendingFee ?? 0),
-      returnDays: Number(terms?.returnDays ?? baseTerms.returnDays ?? 7),
+      type: termType,
+      price: Number((termType === "lend" ? offered.fallbackPrice ?? offered.price : offered.price) ?? 0),
+      lendingFee: Number(offered.lendingFee ?? 0),
+      returnDays: Number(offered.returnDays ?? 7),
     };
 
     const handoverId = `hnd-${crypto.randomUUID().slice(0, 8)}`;
@@ -239,25 +236,11 @@ export async function acceptRequestOffer({
       [requestId]
     );
 
-    if (winningAlert) {
-      if (winningAlert.status !== "yes") {
-        await client.query(
-          `UPDATE wave_alerts SET status = 'yes', responded_at = COALESCE(responded_at, NOW()) WHERE id = $1`,
-          [winningAlert.id]
-        );
-      }
-      await client.query(
-        `UPDATE wave_alerts SET status = 'expired'
-         WHERE request_id = $1 AND id <> $2 AND status IN ('sent', 'seen')`,
-        [requestId, winningAlert.id]
-      );
-    } else {
-      await client.query(
-        `UPDATE wave_alerts SET status = 'expired'
-         WHERE request_id = $1 AND status IN ('sent', 'seen')`,
-        [requestId]
-      );
-    }
+    await client.query(
+      `UPDATE wave_alerts SET status = 'expired'
+       WHERE request_id = $1 AND id <> $2 AND status IN ('sent', 'seen')`,
+      [requestId, winningAlert.id]
+    );
 
     await client.query("COMMIT");
 
@@ -275,8 +258,6 @@ export async function acceptRequestOffer({
   } finally {
     client.release();
   }
-
-  onAccepted?.(requestId);
 
   const sanitized = sanitizeHandover({
     ...result.handoverRow,
@@ -375,8 +356,8 @@ export async function verifyHandoverCode({ handoverId, actorUnitId, code }) {
     }
 
     const row = rows[0];
-    if (row.winning_holder_id !== actorUnitId && row.requester_unit_id !== actorUnitId) {
-      throw httpError(403, "You are not authorized to verify this handover");
+    if (row.winning_holder_id !== actorUnitId) {
+      throw httpError(403, "Only the unit handing over the part can verify the pickup code");
     }
 
     if (row.status !== "awaiting_pickup") {
@@ -391,7 +372,7 @@ export async function verifyHandoverCode({ handoverId, actorUnitId, code }) {
         locked: true,
         attempts: row.wrong_attempts,
         remainingAttempts: 0,
-        error: "3 wrong attempts reached. Please call the other unit directly to confirm.",
+        error: "3 wrong attempts reached. Ask the requester to generate a new pickup code.",
       };
     }
 
@@ -411,7 +392,7 @@ export async function verifyHandoverCode({ handoverId, actorUnitId, code }) {
         remainingAttempts: Math.max(0, MAX_WRONG_ATTEMPTS - nextAttempts),
         error:
           nextAttempts >= MAX_WRONG_ATTEMPTS
-            ? "3 wrong attempts reached. Please call the other unit directly to confirm."
+            ? "3 wrong attempts reached. Ask the requester to generate a new pickup code."
             : `Incorrect pickup code (${nextAttempts}/${MAX_WRONG_ATTEMPTS} attempts used).`,
       };
     }
@@ -491,13 +472,10 @@ export async function verifyActiveHandoverFromTelegram({ chatId, code }) {
   const unit = unitRows[0];
 
   const { rows: handoverRows } = await query(
-    `SELECT h.id
-     FROM handovers h
-     JOIN requests r ON r.id = h.request_id
-     WHERE h.status = 'awaiting_pickup'
-       AND (h.winning_holder_id = $1 OR r.requester_unit_id = $1)
-     ORDER BY h.created_at DESC
-     LIMIT 1`,
+    `SELECT id, pickup_code_hash
+     FROM handovers
+     WHERE status = 'awaiting_pickup' AND winning_holder_id = $1
+     ORDER BY created_at DESC`,
     [unit.id]
   );
 
@@ -506,7 +484,12 @@ export async function verifyActiveHandoverFromTelegram({ chatId, code }) {
   }
 
   return verifyHandoverCode({
-    handoverId: handoverRows[0].id,
+    // With several pickups waiting, use the one this code belongs to.
+    handoverId: (
+      handoverRows.find(
+        (h) => /^\d{4}$/.test(String(code)) && verifyHashMatch(code, h.pickup_code_hash)
+      ) || handoverRows[0]
+    ).id,
     actorUnitId: unit.id,
     code,
   });
@@ -539,8 +522,8 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
     }
 
     const row = rows[0];
-    if (row.requester_unit_id !== actorUnitId && row.winning_holder_id !== actorUnitId) {
-      throw httpError(403, "You are not authorized to complete this handover");
+    if (row.requester_unit_id !== actorUnitId) {
+      throw httpError(403, "Only the requesting unit can mark its line as running");
     }
 
     if (row.status === "line_running") {
@@ -582,8 +565,10 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
       [row.request_id]
     );
 
+    // If the part already changed hands it has to be returned or paid for,
+    // even when the line was eventually fixed another way.
     let loanRow = null;
-    if (solvedByPart) {
+    if (solvedByPart || row.status === "handed_over") {
       const { rows: existingLoans } = await client.query(
         `SELECT * FROM loans WHERE handover_id = $1`,
         [handoverId]
@@ -692,4 +677,80 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
     downtimeMin: outcome.downtimeMin,
     costSaved: outcome.costSaved,
   };
+}
+
+/** Requester-only: issue a fresh pickup code (the old one stops working) and clear the lock. */
+export async function regeneratePickupCode({ handoverId, actorUnitId }) {
+  const pickupCode = generatePickupCode();
+  const { rows } = await query(
+    `UPDATE handovers h
+     SET pickup_code_hash = $1, wrong_attempts = 0
+     FROM requests r, units req_u, units hld_u
+     WHERE h.id = $2
+       AND r.id = h.request_id AND r.requester_unit_id = $3
+       AND req_u.id = r.requester_unit_id AND hld_u.id = h.winning_holder_id
+       AND h.status = 'awaiting_pickup'
+     RETURNING h.id, h.quantity, h.winning_holder_id, r.raw_query,
+               req_u.telegram_chat_id AS requester_chat_id,
+               hld_u.company_name, hld_u.name, hld_u.address, hld_u.phone`,
+    [hashPickupCode(pickupCode), handoverId, actorUnitId]
+  );
+  if (rows.length === 0) {
+    throw httpError(404, "No handover awaiting pickup was found for your unit");
+  }
+  const row = rows[0];
+  emitUnitEvent(row.winning_holder_id, "handover:updated", { handoverId });
+  if (row.requester_chat_id) {
+    sendPickupCodeToRequester({
+      chatId: row.requester_chat_id,
+      handoverId,
+      pickupCode,
+      partName: row.raw_query,
+      quantity: row.quantity,
+      holderUnit: row,
+    }).catch((err) => console.warn("[handover] Telegram code resend failed:", err.message));
+  }
+  return { pickupCode };
+}
+
+/** Either side can call off a handover before pickup. Releases the reserved stock. */
+export async function cancelHandover({ handoverId, actorUnitId }) {
+  const client = await pool.connect();
+  let row;
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT h.*, r.requester_unit_id
+       FROM handovers h
+       JOIN requests r ON r.id = h.request_id
+       WHERE h.id = $1
+       FOR UPDATE OF h`,
+      [handoverId]
+    );
+    row = rows[0];
+    if (!row) throw httpError(404, "Handover not found");
+    if (row.requester_unit_id !== actorUnitId && row.winning_holder_id !== actorUnitId) {
+      throw httpError(403, "You are not part of this handover");
+    }
+    if (row.status !== "awaiting_pickup") {
+      throw httpError(400, "Only a handover that is still awaiting pickup can be cancelled");
+    }
+    if (row.stock_item_id) {
+      await client.query(
+        `UPDATE stock_items SET quantity = quantity + $1, updated_at = NOW() WHERE id = $2`,
+        [row.quantity, row.stock_item_id]
+      );
+    }
+    await client.query(`DELETE FROM handovers WHERE id = $1`, [handoverId]);
+    await client.query(`UPDATE requests SET status = 'cancelled' WHERE id = $1`, [row.request_id]);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  emitUnitEvent(row.requester_unit_id, "handover:cancelled", { handoverId });
+  emitUnitEvent(row.winning_holder_id, "handover:cancelled", { handoverId });
+  return { cancelled: true };
 }

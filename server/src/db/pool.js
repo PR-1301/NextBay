@@ -85,5 +85,19 @@ export async function ensureAuthSchema() {
     UPDATE users
     SET is_demo = (id IN ('usr-factory-demo', 'usr-dealer-demo', 'usr-mihan-dealer', 'usr-hingna-dealer-2'))
     WHERE username IS NULL AND password_hash IS NULL;
+    ALTER TABLE loans ADD COLUMN IF NOT EXISTS disputed_at TIMESTAMPTZ;
+    ALTER TABLE loans ADD COLUMN IF NOT EXISTS dispute_reason TEXT;
   `);
+
+  // One alert per holder per request. Older databases may already contain duplicates;
+  // leave that data alone (dispatch also de-duplicates in code) and just report it.
+  try {
+    await query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_wave_alerts_request_holder
+       ON wave_alerts (request_id, holder_unit_id)`
+    );
+  } catch (err) {
+    if (err.code !== "23505") throw err;
+    console.warn("[db] wave_alerts already has duplicate (request, holder) rows; unique index not created.");
+  }
 }

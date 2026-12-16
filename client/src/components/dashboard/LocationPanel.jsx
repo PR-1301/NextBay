@@ -1,6 +1,5 @@
 import { ArrowUpRight, Clock, MapPin, Navigation, Package, Phone, X } from "lucide-react";
 import { useApp } from "../../context/useApp";
-import { MOCK_HOLDERS } from "../../data/mockData";
 import { fmt, formatINR } from "../../lib/format";
 import { MATCH_COLORS, WARDS } from "../../lib/geo";
 import { useCity } from "../city/cityContext";
@@ -12,11 +11,15 @@ function kindLabel(u, d) {
   return d.panel.factoryUnit;
 }
 
-function HolderFacts({ h, d, status }) {
-  const terms =
-    h.defaultTerms.type === "lend"
-      ? fmt(d.panel.lend, { days: h.defaultTerms.returnDays })
-      : fmt(d.panel.sell, { price: formatINR(h.defaultTerms.price) });
+function termsText(h, d, pending) {
+  if (!h.defaultTerms) return pending;
+  return h.defaultTerms.type === "lend"
+    ? fmt(d.panel.lend, { days: h.defaultTerms.returnDays })
+    : fmt(d.panel.sell, { price: formatINR(h.defaultTerms.price) });
+}
+
+function HolderFacts({ h, d, status, pending }) {
+  const terms = termsText(h, d, pending);
   return (
     <dl className="facts">
       <div>
@@ -57,7 +60,7 @@ function HolderFacts({ h, d, status }) {
 }
 
 export function LocationPanel() {
-  const { t } = useApp();
+  const { t, holders, authMode } = useApp();
   const d = t.dash;
   const city = useCity();
   const { selection, setSelection, units } = city;
@@ -99,7 +102,7 @@ export function LocationPanel() {
               {fmt(d.panel.distance, { km: h.distanceKm, min: h.travelMin })}
             </p>
           )}
-          {h && <HolderFacts h={h} d={d} status={u.waveStatus} />}
+          {h && <HolderFacts h={h} d={d} status={u.waveStatus} pending={t.flow.termsPending} />}
           <div className="location-panel__actions">
             <button type="button" className="btn-pill btn-pill--ghost" onClick={() => setSelection({ type: "unit", id: u.id })}>
               <Navigation size={14} /> {d.panel.fly}
@@ -148,7 +151,8 @@ export function LocationPanel() {
     }
   }
 
-  // --- default: matched holders
+  // --- default: matched holders (nothing to show until a part has been matched)
+  if (holders.length === 0) return null;
   const byId = Object.fromEntries(units.map((u) => [u.holder?.id, u]));
   return (
     <section className="float-panel location-panel holders">
@@ -157,18 +161,15 @@ export function LocationPanel() {
           <Package size={13} />
           {d.panel.nearby}
         </span>
-        <span className="demo-tag">{d.hero.demo}</span>
+        {authMode === "demo" && <span className="demo-tag">{d.hero.demo}</span>}
       </header>
       <p className="muted small">{d.panel.nearbySub}</p>
       <ol className="holder-list">
-        {MOCK_HOLDERS.map((h, i) => {
+        {holders.map((h, i) => {
           const u = byId[h.id];
           const color = h.isOpen ? MATCH_COLORS[h.matchType] : MATCH_COLORS.closed;
           const status = u?.waveStatus;
-          const terms =
-            h.defaultTerms.type === "lend"
-              ? fmt(d.panel.lend, { days: h.defaultTerms.returnDays })
-              : fmt(d.panel.sell, { price: formatINR(h.defaultTerms.price) });
+          const terms = termsText(h, d, t.flow.termsPending);
           const active = selection?.type === "unit" && u && selection.id === u.id;
           return (
             <li key={h.id} className={`holder ${h.isOpen ? "" : "is-closed"} ${active ? "is-active" : ""}`} style={{ "--c": color }}>

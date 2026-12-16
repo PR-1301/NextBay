@@ -335,7 +335,7 @@ export function LandingPage() {
 
         {/* ------------------------------------------------ network map */}
         <div className="sx-map-wrap">
-          <NagpurNetworkMap siteTheme={theme} />
+          <NagpurNetworkMap siteTheme={theme} onToggleTheme={toggleTheme} />
         </div>
 
         {/* ------------------------------------------------ workflow */}

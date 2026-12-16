@@ -1,8 +1,15 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
+}
+
 export function LeafletMap({
-  center = [18.6298, 73.8412],
+  center = [21.1102, 78.9939],
   zoom = 14,
   holders = [],
   selectedHolderId = null,
@@ -124,11 +131,12 @@ export function LeafletMap({
         iconAnchor: [16, 16],
       });
 
+      if (h.lat == null || h.lng == null) return;
       const marker = L.marker([h.lat, h.lng], { icon: holderIcon }).addTo(group);
       marker.bindPopup(
         `<div style="min-width:150px">
-          <div style="font-weight:700;margin-bottom:2px">${h.unitName}</div>
-          <div style="font-size:12px;color:#94a3b8">${h.matchType} • ${h.travelMin} min away</div>
+          <div style="font-weight:700;margin-bottom:2px">${escapeHtml(h.unitName)}</div>
+          <div style="font-size:12px;color:#94a3b8">${escapeHtml(h.matchType)} • ${escapeHtml(h.travelMin)} min away</div>
         </div>`
       );
       marker.on("click", () => onSelectHolder?.(h.id));

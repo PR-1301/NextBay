@@ -3,9 +3,12 @@ import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X } from "lucide-re
 import { useApp } from "../context/useApp";
 
 export function LoansPage() {
-  const { user, loans, setLoans, returnLoan, settleLoan, t } = useApp();
+  const { user, loans, returnLoan, settleLoan, disputeLoan, t } = useApp();
+  const f = t.flow;
   const [tab, setTab] = useState("borrowed");
   const [payingLoan, setPayingLoan] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const filtered = loans.filter((l) => l.direction === tab);
 
@@ -16,29 +19,37 @@ export function LoansPage() {
     return "#55B9EF";
   };
 
-  const handleMarkReturned = async (id) => {
-    setLoans((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, status: "Settled", daysLeft: 0 } : l))
-    );
-    await returnLoan(id);
+  const run = async (action) => {
+    setError("");
+    setBusy(true);
+    try {
+      await action();
+    } catch (err) {
+      setError(err?.message || f.genericError);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleConfirmPayment = async () => {
+  const handleMarkReturned = (id) => run(() => returnLoan(id));
+
+  const handleConfirmPayment = () => {
     if (!payingLoan) return;
-    const targetId = payingLoan.id;
-    const amountPaid = (payingLoan.agreedPrice || 0) + (payingLoan.lendingFee || 0);
-    setLoans((prev) =>
-      prev.map((l) => (l.id === targetId ? { ...l, status: "Settled", daysLeft: 0 } : l))
-    );
+    const target = payingLoan;
     setPayingLoan(null);
-    await settleLoan(targetId, { amountPaid });
+    run(() => settleLoan(target.id, { amountPaid: (target.agreedPrice || 0) + (target.lendingFee || 0) }));
+  };
+
+  const handleDispute = (id) => {
+    const reason = window.prompt(f.disputePrompt)?.trim();
+    if (reason) run(() => disputeLoan(id, reason));
   };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "14px" }}>
         <div>
-          <h1 className="font-display" style={{ fontSize: "1.65rem", color: "#fff" }}>
+          <h1 className="font-display" style={{ fontSize: "1.65rem", color: "var(--c-strong)" }}>
             {t.loans.title}
           </h1>
           <p style={{ margin: "4px 0 0", fontSize: "0.88rem", color: "var(--text-secondary)" }}>
@@ -61,16 +72,16 @@ export function LoansPage() {
               {t.loans.credits}
             </div>
             <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#F28C28", display: "flex", alignItems: "center", gap: "6px" }}>
-              <Award size={17} /> {user?.unit?.credits || 420}
+              <Award size={17} /> {user?.unit?.credits ?? 0}
             </div>
           </div>
-          <div style={{ width: "1px", height: "32px", background: "rgba(255,255,255,0.1)" }} />
+          <div style={{ width: "1px", height: "32px", background: "rgba(var(--c-tint), 0.1)" }} />
           <div>
             <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)" }}>
               {t.loans.trustScore}
             </div>
             <div className="font-display" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#51BD83", display: "flex", alignItems: "center", gap: "6px" }}>
-              <ShieldCheck size={17} /> {user?.unit?.trustScore || 92}/100
+              <ShieldCheck size={17} /> {user?.unit?.trustScore ?? "—"}/100
             </div>
           </div>
         </div>
@@ -81,8 +92,8 @@ export function LoansPage() {
           display: "inline-flex",
           padding: "4px",
           borderRadius: "12px",
-          background: "rgba(255,255,255,0.05)",
-          border: "1px solid rgba(255,255,255,0.1)",
+          background: "rgba(var(--c-tint), 0.05)",
+          border: "1px solid rgba(var(--c-tint), 0.1)",
           alignSelf: "flex-start",
         }}
       >
@@ -110,12 +121,21 @@ export function LoansPage() {
         ))}
       </div>
 
+      {error && (
+        <div role="alert" style={{ color: "#e06060", fontSize: "0.86rem" }}>
+          {error}
+        </div>
+      )}
+      {filtered.length === 0 && (
+        <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>{f.noLoans}</p>
+      )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "14px" }}>
         {filtered.map((loan) => (
           <div key={loan.id} className="glass-panel" style={{ borderRadius: "18px", padding: "18px", display: "flex", flexDirection: "column", gap: "12px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
               <div>
-                <div className="font-mono" style={{ fontWeight: 700, color: "#fff", fontSize: "0.98rem" }}>
+                <div className="font-mono" style={{ fontWeight: 700, color: "var(--c-strong)", fontSize: "0.98rem" }}>
                   {loan.partName} × {loan.quantity}
                 </div>
                 <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)", marginTop: "2px" }}>
@@ -135,50 +155,54 @@ export function LoansPage() {
                   : `${loan.daysLeft} ${t.loans.daysLeftSuffix}`}
             </div>
 
+            {loan.disputeReason && loan.status !== "Settled" && (
+              <div style={{ fontSize: "0.8rem", color: "#f59e0b" }}>
+                {f.disputed}: {loan.disputeReason}
+              </div>
+            )}
+
             {loan.status !== "Settled" && (
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", paddingTop: "8px", borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", paddingTop: "8px", borderTop: "1px solid rgba(var(--c-tint), 0.07)" }}>
                 {tab === "borrowed" ? (
+                  <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                    {loan.type === "sell" ? f.borrowerPayHint : f.borrowerReturnHint}
+                  </span>
+                ) : (
                   <>
+                    {loan.type !== "sell" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleMarkReturned(loan.id)}
+                        className="btn-primary"
+                        style={{ padding: "8px 14px", fontSize: "0.8rem" }}
+                      >
+                        <Check size={14} />
+                        <span>{t.loans.confirmReceipt}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => handleMarkReturned(loan.id)}
-                      className="btn-secondary"
-                      style={{ padding: "8px 12px", fontSize: "0.8rem" }}
-                    >
-                      <Check size={14} color="#51BD83" />
-                      <span>{t.loans.markReturned}</span>
-                    </button>
-                    <button
-                      type="button"
+                      disabled={busy}
                       onClick={() => setPayingLoan(loan)}
-                      className="btn-primary"
+                      className={loan.type === "sell" ? "btn-primary" : "btn-secondary"}
                       style={{ padding: "8px 14px", fontSize: "0.8rem" }}
                     >
                       <Banknote size={14} />
-                      <span>{t.loans.payInstead}</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleMarkReturned(loan.id)}
-                      className="btn-primary"
-                      style={{ padding: "8px 14px", fontSize: "0.8rem" }}
-                    >
-                      <Check size={14} />
-                      <span>{t.loans.confirmReceipt}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      style={{ padding: "8px 12px", fontSize: "0.8rem" }}
-                    >
-                      <AlertTriangle size={14} color="#f59e0b" />
-                      <span>{t.loans.dispute}</span>
+                      <span>{f.paymentReceived}</span>
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDispute(loan.id)}
+                  className="btn-secondary"
+                  style={{ padding: "8px 12px", fontSize: "0.8rem" }}
+                >
+                  <AlertTriangle size={14} color="#f59e0b" />
+                  <span>{t.loans.dispute}</span>
+                </button>
               </div>
             )}
           </div>
@@ -201,8 +225,8 @@ export function LoansPage() {
         >
           <div className="glass-panel modal-pop" style={{ width: "100%", maxWidth: "420px", borderRadius: "22px", padding: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-              <h3 className="font-display" style={{ fontSize: "1.2rem", color: "#fff" }}>
-                {t.loans.payModalTitle}
+              <h3 className="font-display" style={{ fontSize: "1.2rem", color: "var(--c-strong)" }}>
+                {f.paymentReceived}
               </h3>
               <button
                 type="button"
@@ -228,13 +252,13 @@ export function LoansPage() {
                   display: "flex",
                   justifyContent: "space-between",
                   paddingTop: "10px",
-                  borderTop: "1px solid rgba(255,255,255,0.1)",
+                  borderTop: "1px solid rgba(var(--c-tint), 0.1)",
                   fontWeight: 700,
-                  color: "#fff",
+                  color: "var(--c-strong)",
                 }}
               >
                 <span>{t.loans.totalPayable}</span>
-                <span className="font-mono" style={{ color: "var(--brand-accent)" }}>
+                <span className="font-mono" style={{ color: "var(--c-accent-text)" }}>
                   ₹{payingLoan.agreedPrice + payingLoan.lendingFee}
                 </span>
               </div>
@@ -242,7 +266,7 @@ export function LoansPage() {
 
             <button type="button" onClick={handleConfirmPayment} className="btn-primary" style={{ width: "100%" }}>
               <Banknote size={17} />
-              <span>{t.loans.confirmDemoPay}</span>
+              <span>{f.confirmPaymentReceived}</span>
             </button>
           </div>
         </div>

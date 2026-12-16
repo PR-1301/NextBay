@@ -277,7 +277,7 @@ body {
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(1280px, calc(100% - 20px));
+  width: min(1540px, calc(100% - 20px));
   height: 60px;
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -292,7 +292,7 @@ body {
   animation: navDrop 0.7s var(--j-ease) both;
 }
 :root[data-theme="dark"] .topnav,
-.shell--monitor .topnav {
+:root[data-theme="dark"] .shell--monitor .topnav {
   background: rgba(14, 25, 49, 0.86);
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(173, 196, 238, 0.12);
   --j-ink: #eef2fa;
@@ -354,7 +354,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 13px;
+  padding: 9px 11px;
   border-radius: 999px;
   color: var(--j-ink-2);
   text-decoration: none;
@@ -508,7 +508,7 @@ body {
   animation: menuIn 0.22s var(--j-ease);
   z-index: 70;
 }
-.shell--monitor .menu {
+:root[data-theme="dark"] .shell--monitor .menu {
   --j-panel: rgba(17, 30, 58, 0.97);
   --j-ink: #eef2fa;
   --j-ink-3: #8794ae;
@@ -2480,13 +2480,32 @@ body {
 /* ==========================================================================
    Responsive
    ========================================================================== */
-@media (max-width: 1280px) {
-  .topnav__link-label {
+@media (max-width: 1559px) {
+  .topnav__link:not(.is-active) .topnav__link-label {
+    display: none;
+  }
+  .topnav__link:not(.is-active) {
+    padding: 10px;
+  }
+  .topnav__link:not(.is-active) .topnav__dot {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+  }
+}
+@media (max-width: 1023px) {
+  .topnav__link .topnav__link-label,
+  .topnav__wordmark {
     display: none;
   }
   .topnav__link {
-    padding: 10px;
+    padding: 9px !important;
   }
+  .topnav {
+    gap: 6px;
+  }
+}
+@media (max-width: 1280px) {
   .mon-charts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2605,7 +2624,7 @@ body {
     right: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(var(--tabs, 6), minmax(0, 1fr));
     padding: 6px;
     border-radius: 22px;
     background: rgba(255, 255, 255, 0.94);
@@ -2613,7 +2632,7 @@ body {
     box-shadow: var(--j-shadow-lg), inset 0 0 0 1px var(--j-line);
   }
   :root[data-theme="dark"] .bottomnav,
-  .shell--monitor .bottomnav {
+  :root[data-theme="dark"] .shell--monitor .bottomnav {
     background: rgba(14, 25, 49, 0.94);
     --j-ink: #eef2fa;
     --j-ink-2: #b2bdd3;
@@ -2737,4 +2756,123 @@ body {
   .city-loading__grid {
     animation: none !important;
   }
+}
+
+/* ==========================================================================
+   Theme tokens for the console pages (Line Down, Incoming, Stock, Handover,
+   Loans) and light-theme surfaces for the control room.
+   ========================================================================== */
+:root {
+  --c-strong: #101c35;
+  --c-tint: 16, 28, 53;
+  --c-field: #ffffff;
+  --c-accent-text: #1f5fae;
+  --c-ok-text: #1d7a50;
+}
+:root[data-theme="dark"] {
+  --c-strong: #ffffff;
+  --c-tint: 255, 255, 255;
+  --c-field: #0b1428;
+  --c-accent-text: #55b9ef;
+  --c-ok-text: #34d399;
+}
+
+:root:not([data-theme="dark"]) .console {
+  --text-primary: #101c35;
+  --text-secondary: #46516b;
+  --text-muted: #5f6b84;
+  --text-dim: #7d889e;
+  --border-subtle: rgba(16, 28, 53, 0.1);
+  --border-strong: rgba(16, 28, 53, 0.17);
+  --bg-surface: rgba(255, 255, 255, 0.96);
+  --bg-elevated: #ffffff;
+  --bg-card-hover: #ffffff;
+  background: #f4f6fa;
+  color: var(--text-primary);
+  border-color: rgba(16, 28, 53, 0.08);
+  box-shadow: var(--j-shadow-lg);
+}
+:root:not([data-theme="dark"]) .console .glass-panel {
+  box-shadow: var(--j-shadow);
+}
+:root:not([data-theme="dark"]) .console .glass-panel-hover:hover {
+  box-shadow: var(--j-shadow-lg);
+}
+:root:not([data-theme="dark"]) .console .btn-secondary {
+  background: #ffffff;
+  border-color: rgba(16, 28, 53, 0.16);
+  box-shadow: var(--j-shadow-sm);
+}
+:root:not([data-theme="dark"]) .console .btn-secondary:hover {
+  background: #eef3fb;
+}
+.console input::placeholder,
+.console textarea::placeholder {
+  color: var(--text-muted);
+}
+:root:not([data-theme="dark"]) .leaflet-container {
+  background: #e9ecf2 !important;
+}
+:root:not([data-theme="dark"]) .dark-map-tiles .leaflet-tile-pane {
+  filter: none;
+}
+:root:not([data-theme="dark"]) .leaflet-popup-content-wrapper,
+:root:not([data-theme="dark"]) .leaflet-popup-tip {
+  background: #ffffff !important;
+  color: #101c35 !important;
+  border-color: rgba(16, 28, 53, 0.12);
+  box-shadow: var(--j-shadow) !important;
+}
+
+:root:not([data-theme="dark"]) .monitor {
+  background: radial-gradient(1200px 600px at 80% -10%, rgba(40, 100, 197, 0.1), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(35, 184, 164, 0.08), transparent 60%), #f4f6fa;
+  color: #101c35;
+}
+:root:not([data-theme="dark"]) :is(.mon-kpi, .mon-panel) {
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(16, 28, 53, 0.09), var(--j-shadow);
+}
+:root:not([data-theme="dark"]) :is(.mon-title, .mon-kpi__value, .mon-wave__req .mono, .mon-wave__clock b,
+  .score-chart__val, .col-chart__val, .hbar-chart__val, .mon-feed__text, .mon-back:hover) {
+  color: #101c35;
+}
+:root:not([data-theme="dark"]) :is(.mon-back, .mon-clock__tz, .mon-kpi__label, .mon-panel__head, .mon-panel__head h2,
+  .score-chart__name, .hbar-chart__label) {
+  color: #3f5f8f;
+}
+:root:not([data-theme="dark"]) :is(.mon-muted, .mon-kpi__value small, .mon-holders__name small, .score-chart__legend,
+  .col-chart__label, .mon-feed__when, .monitor .wave-pill--No, .monitor .wave-pill--idle) {
+  color: #5f6b84;
+}
+:root:not([data-theme="dark"]) .mon-live {
+  color: #1d7a50;
+}
+:root:not([data-theme="dark"]) .mon-wave__clock small {
+  color: #b83232;
+}
+:root:not([data-theme="dark"]) :is(.mon-holders li:not(.is-Yes), .hbar-chart__track) {
+  background: rgba(16, 28, 53, 0.04);
+}
+
+/* A lingering transform on the page wrapper would trap position:fixed modals inside it. */
+.shell__main.page-enter {
+  animation-fill-mode: backwards;
+  will-change: auto;
+}
+.console:has(.modal-pop) {
+  isolation: auto;
+}
+.shell__main:has(.modal-pop) {
+  z-index: 70; /* above the floating nav while a modal is open */
+  animation: none;
+  transform: none;
+}
+@media (max-width: 767px) {
+  .topnav__wordmark {
+    display: none;
+  }
+}
+.console h1.font-display {
+  line-height: 1.2;
 }

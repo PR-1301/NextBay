@@ -36,7 +36,7 @@ export function SignupPage() {
   const [unitName, setUnitName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
   const [phone, setPhone] = useState("");
-  const [coords, setCoords] = useState({ lat: 18.6298, lng: 73.8412 });
+  const [coords, setCoords] = useState({ lat: 21.1102, lng: 78.9939 });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

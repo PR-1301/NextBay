@@ -9,6 +9,12 @@ export function clearLegacyAuthTokens() {
   }
 }
 
+function unreachable() {
+  const err = new Error("Cannot reach SpareLink backend server. Please make sure the server is running.");
+  err.network = true;
+  return err;
+}
+
 async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const finalHeaders = { ...headers };
@@ -26,7 +32,7 @@ async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
       body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error("Cannot reach SpareLink backend server. Please make sure the server is running.");
+    throw unreachable();
   }
 
   const text = await res.text();
@@ -42,8 +48,10 @@ async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
   }
 
   if (!res.ok) {
-    if (res.status >= 502) {
-      throw new Error("Cannot reach SpareLink backend server. Please make sure the server is running.");
+    // A gateway error without a JSON body is the dev proxy telling us the server is down.
+    // JSON 5xx responses come from the backend itself and keep their message.
+    if (res.status >= 500 && !isJson) {
+      throw unreachable();
     }
     const err = new Error(data?.error || `Request failed (${res.status})`);
     err.status = res.status;
@@ -119,6 +127,9 @@ export const api = {
   // Requests & Waves
   createRequest: (payload) => apiFetch("/api/requests", { method: "POST", body: payload }),
   getRequests: () => apiFetch("/api/requests"),
+  getActiveRequest: () => apiFetch("/api/requests/active"),
+  previewPart: (q) => apiFetch(`/api/requests/preview?q=${encodeURIComponent(q)}`),
+  cancelRequest: (id) => apiFetch(`/api/requests/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   getRequest: (id) => apiFetch(`/api/requests/${encodeURIComponent(id)}`),
   dispatchWave: (requestId, payload) =>
     apiFetch(`/api/requests/${encodeURIComponent(requestId)}/waves`, { method: "POST", body: payload }),
@@ -141,7 +152,14 @@ export const api = {
       body: { solvedByPart },
     }),
 
+  regeneratePickupCode: (handoverId) =>
+    apiFetch(`/api/handovers/${encodeURIComponent(handoverId)}/code`, { method: "POST" }),
+  cancelHandover: (handoverId) =>
+    apiFetch(`/api/handovers/${encodeURIComponent(handoverId)}/cancel`, { method: "POST" }),
+
   // Loans & Metrics
+  disputeLoan: (loanId, reason) =>
+    apiFetch(`/api/loans/${encodeURIComponent(loanId)}/dispute`, { method: "POST", body: { reason } }),
   getLoans: (direction = "all") => apiFetch(`/api/loans?direction=${encodeURIComponent(direction)}`),
   returnLoan: (loanId) => apiFetch(`/api/loans/${encodeURIComponent(loanId)}/return`, { method: "POST" }),
   settleLoan: (loanId, payload = {}) =>
@@ -168,6 +186,8 @@ export function connectEvents(handlers = {}) {
     "handover:created",
     "handover:verified",
     "handover:completed",
+    "handover:updated",
+    "handover:cancelled",
     "loan:created",
     "loan:updated",
     "loan:reminder",

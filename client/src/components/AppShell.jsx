@@ -18,6 +18,7 @@ import {
   Sun,
 } from "lucide-react";
 import { useApp } from "../context/useApp";
+import { useSiteTheme } from "../site/useSiteTheme";
 import { BrandLogo } from "./BrandLogo";
 import { CityProvider } from "./city/CityProvider";
 import { useClusterData } from "./dashboard/useClusterData";
@@ -88,7 +89,7 @@ function NotificationsMenu() {
 }
 
 function TelegramConnectMenu() {
-  const { user, authMode, telegramInfo, refreshTelegramLink } = useApp();
+  const { user, authMode, telegramInfo, refreshTelegramLink, t } = useApp();
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const ref = useDismiss(open, setOpen);
@@ -149,8 +150,17 @@ function TelegramConnectMenu() {
                 </a>
               ) : (
                 <div style={{ fontSize: "0.78rem", opacity: 0.85 }}>
-                  Open your bot in Telegram and send <code>/link {user?.unit?.id}</code>.
+                  {telegramInfo?.linkCommand ? (
+                    <>
+                      {t.flow.sendToBot} <code style={{ wordBreak: "break-all" }}>{telegramInfo.linkCommand}</code>
+                    </>
+                  ) : (
+                    t.flow.botOff
+                  )}
                 </div>
+              )}
+              {(telegramInfo?.deepLink || telegramInfo?.linkCommand) && (
+                <small style={{ opacity: 0.7 }}>{t.flow.connectHint}</small>
               )}
               <button
                 type="button"
@@ -206,17 +216,19 @@ function ProfileMenu({ onSwitchRole }) {
               {d.nav.trust} <b>{user.unit.trustScore}</b>/100
             </span>
           </div>
-          <button
-            type="button"
-            role="menuitem"
-            className="menu__item"
-            onClick={() => {
-              setOpen(false);
-              onSwitchRole();
-            }}
-          >
-            <RefreshCw size={15} /> {isFactory ? t.appNav.toDealerView : t.appNav.toFactoryView}
-          </button>
+          {user.isDemo && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu__item"
+              onClick={() => {
+                setOpen(false);
+                onSwitchRole();
+              }}
+            >
+              <RefreshCw size={15} /> {isFactory ? t.appNav.toDealerView : t.appNav.toFactoryView}
+            </button>
+          )}
           <button type="button" role="menuitem" className="menu__item" onClick={() => setLang(lang === "en" ? "hi" : "en")}>
             <Globe size={15} /> {d.nav.language}: {lang === "en" ? "English → हिंदी" : "हिंदी → English"}
           </button>
@@ -266,7 +278,8 @@ function ProfileMenu({ onSwitchRole }) {
 }
 
 function ThemeSwitch() {
-  const { theme, toggleTheme, t } = useApp();
+  const { t } = useApp();
+  const [theme, toggleTheme] = useSiteTheme();
   const dark = theme === "dark";
   return (
     <button
@@ -284,7 +297,7 @@ function ThemeSwitch() {
 }
 
 function ShellInner() {
-  const { user, lang, setLang, t, switchRole, activeHandover } = useApp();
+  const { user, lang, setLang, t, switchRole, activeHandover, incomingAlerts, authMode } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const d = t.dash;
@@ -303,17 +316,20 @@ function ShellInner() {
 
   const navItems = [
     { to: "/app/overview", label: d.nav.overview, icon: LayoutDashboard },
-    isFactory
-      ? { to: "/app/line-down", label: t.appNav.lineDown, icon: AlertTriangle, danger: true }
-      : { to: "/app/requests", label: t.appNav.requests, icon: Radio, dot: true },
+    ...(isFactory ? [{ to: "/app/line-down", label: t.appNav.lineDown, icon: AlertTriangle, danger: true, mobileOnly: true }] : []),
+    { to: "/app/requests", label: t.appNav.requests, icon: Radio, dot: incomingAlerts.some((a) => a.status === "pending") },
     { to: "/app/stock", label: t.appNav.stock, icon: Package },
     { to: "/app/handover", label: t.appNav.handover, icon: ShieldCheck, dot: Boolean(activeHandover) },
     { to: "/app/loans", label: t.appNav.loans, icon: Handshake },
     { to: "/app/monitor", label: d.nav.monitor, icon: Activity, desktopOnly: true },
   ];
 
-  const handleRoleSwitch = () => {
-    switchRole();
+  const handleRoleSwitch = async () => {
+    try {
+      await switchRole();
+    } catch (err) {
+      window.alert(err?.message || t.flow.genericError);
+    }
     navigate("/app/overview");
   };
 
@@ -332,7 +348,7 @@ function ShellInner() {
         </button>
 
         <nav className="topnav__links" aria-label="Primary">
-          {navItems.map((item) => {
+          {navItems.filter((i) => !i.mobileOnly).map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -362,17 +378,25 @@ function ShellInner() {
           </button>
           <TelegramConnectMenu />
           <NotificationsMenu />
-          <button
-            type="button"
-            className="btn-pill btn-pill--primary btn-pill--sm topnav__cta"
-            onClick={() => navigate(isFactory ? "/app/line-down" : "/app/requests")}
-          >
-            {isFactory ? <AlertTriangle size={15} /> : <Radio size={15} />}
-            <span className="hide-sm">{isFactory ? t.appNav.lineDown : t.appNav.requests}</span>
-          </button>
+          {isFactory && (
+            <button
+              type="button"
+              className="btn-pill btn-pill--primary btn-pill--sm topnav__cta"
+              onClick={() => navigate("/app/line-down")}
+            >
+              <AlertTriangle size={15} />
+              <span className="hide-sm">{t.appNav.lineDown}</span>
+            </button>
+          )}
           <ProfileMenu onSwitchRole={handleRoleSwitch} />
         </div>
       </header>
+
+      {authMode === "demo" && (
+        <div role="status" className="offline-banner">
+          {t.flow.offlineBanner}
+        </div>
+      )}
 
       <main id="main" key={location.pathname} className={`shell__main page-enter shell__main--${variant}`}>
         {variant === "console" ? (
@@ -384,7 +408,7 @@ function ShellInner() {
         )}
       </main>
 
-      <nav className="bottomnav" aria-label="Primary mobile">
+      <nav className="bottomnav" aria-label="Primary mobile" style={{ "--tabs": navItems.filter((i) => !i.desktopOnly).length }}>
         {navItems
           .filter((i) => !i.desktopOnly)
           .map((item) => {

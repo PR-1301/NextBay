@@ -6,7 +6,6 @@ import { WardMap2D } from "../components/city/WardMap2D";
 import { useClusterData } from "../components/dashboard/useClusterData";
 import { LiveClock } from "../components/dashboard/widgets";
 import { useApp } from "../context/useApp";
-import { MOCK_HOLDERS } from "../data/mockData";
 import { formatINR } from "../lib/format";
 import { MATCH_COLORS } from "../lib/geo";
 import { useCountUp } from "../hooks/useCountUp";
@@ -38,7 +37,7 @@ function useElapsed(since) {
 }
 
 export function MonitorPage() {
-  const { t, stock, loans, activeRequest, waveState, activeHandover } = useApp();
+  const { t, theme, holders, stock, loans, activeRequest, waveState, activeHandover } = useApp();
   const city = useCity();
   const navigate = useNavigate();
   const { activity, kpis } = useClusterData();
@@ -91,11 +90,11 @@ export function MonitorPage() {
               <h2>
                 <MapIcon size={15} /> {m.map}
               </h2>
-              <span className="mono small">PCMC · {d.zone} C / E / F</span>
+              <span className="mono small">Nagpur · {d.hero.network}</span>
             </header>
             <WardMap2D
               units={city.units}
-              variant="blueprint"
+              variant={theme === "dark" ? "blueprint" : "paper"}
               showDispatch
               showControls
               selectedWardId={sel?.type === "ward" ? sel.id : null}
@@ -130,7 +129,7 @@ export function MonitorPage() {
               <p className="mon-muted">{m.waveIdle}</p>
             )}
             <ul className="mon-holders">
-              {MOCK_HOLDERS.map((h) => {
+              {holders.map((h) => {
                 const st = waveState?.statuses?.[h.id] || "idle";
                 return (
                   <li key={h.id} className={`is-${st}`}>
@@ -158,7 +157,7 @@ export function MonitorPage() {
             </header>
             <p className="mon-muted small">{m.holdersSub}</p>
             <div className="score-chart">
-              {MOCK_HOLDERS.map((h) => (
+              {holders.map((h) => (
                 <div key={h.id} className="score-chart__row">
                   <span className="score-chart__name">{h.unitName.split("—")[0].trim()}</span>
                   <div className="score-chart__bars">

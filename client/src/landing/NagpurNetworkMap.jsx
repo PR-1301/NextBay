@@ -53,7 +53,7 @@ function DemoBadge({ text, title }) {
  * spare-parts network on top. Real geography (OpenStreetMap via OpenFreeMap tiles),
  * demo businesses and links — labelled as such.
  */
-export function NagpurNetworkMap({ siteTheme = "dark" }) {
+export function NagpurNetworkMap({ onToggleTheme, siteTheme = "dark" }) {
   const { t } = useApp();
   const L = t.landingMap;
   const { units, links } = useMemo(() => buildLandingNetwork(), []);
@@ -70,14 +70,7 @@ export function NagpurNetworkMap({ siteTheme = "dark" }) {
   const [clusterInfo, setClusterInfo] = useState(undefined);
   const [hover, setHover] = useState(null);
   const [mode, setMode] = useState("3d");
-  const siteMapTheme = siteTheme === "light" ? "day" : "night";
-  const [theme, setTheme] = useState(siteMapTheme);
-  const [seenSiteTheme, setSeenSiteTheme] = useState(siteMapTheme);
-  if (seenSiteTheme !== siteMapTheme) {
-    // site theme changed: follow it (the map's own toggle can still override afterwards)
-    setSeenSiteTheme(siteMapTheme);
-    setTheme(siteMapTheme);
-  }
+  const theme = siteTheme === "light" ? "day" : "night";
   const [imagery, setImagery] = useState("street");
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [railOpen, setRailOpen] = useState(() => (typeof window === "undefined" ? true : window.innerWidth > 700));
@@ -466,7 +459,7 @@ export function NagpurNetworkMap({ siteTheme = "dark" }) {
               </button>
               <button
                 type="button"
-                onClick={() => setTheme(theme === "night" ? "day" : "night")}
+                onClick={onToggleTheme}
                 disabled={!e}
                 aria-label={theme === "night" ? L.day : L.night}
                 title={theme === "night" ? L.day : L.night}

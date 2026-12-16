@@ -2,7 +2,9 @@ import express from "express";
 import { query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
+  cancelHandover,
   completeHandover,
+  regeneratePickupCode,
   sanitizeHandover,
   verifyHandoverCode,
 } from "../services/handoverService.js";
@@ -99,6 +101,25 @@ router.post("/:id/complete", async (req, res, next) => {
       solvedByPart,
     });
     return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/handovers/:id/code — requester-only: issue a new pickup code
+router.post("/:id/code", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    return res.json(await regeneratePickupCode({ handoverId: req.params.id, actorUnitId: req.auth.unitId }));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/handovers/:id/cancel — call off before pickup, releasing reserved stock
+router.post("/:id/cancel", async (req, res, next) => {
+  try {
+    return res.json(await cancelHandover({ handoverId: req.params.id, actorUnitId: req.auth.unitId }));
   } catch (err) {
     return next(err);
   }

@@ -35,7 +35,7 @@ class SceneBoundary extends Component {
  * built once and survives navigation between dashboard routes.
  */
 export function CityProvider({ children }) {
-  const { user, waveState, activeRequest, theme, t } = useApp();
+  const { user, waveState, activeRequest, holders, networkUnits, authMode, theme, t } = useApp();
   const location = useLocation();
   const mode = modeForPath(location.pathname);
 
@@ -48,7 +48,10 @@ export function CityProvider({ children }) {
   const [zoomHint, setZoomHint] = useState(false);
   const hintTimer = useRef(null);
 
-  const units = useMemo(() => buildNetworkUnits(user, waveState), [user, waveState]);
+  const units = useMemo(
+    () => buildNetworkUnits({ user, waveState, holders, networkUnits, live: authMode === "live" }),
+    [user, waveState, holders, networkUnits, authMode]
+  );
 
   const setSelection = useCallback((sel, { fly = true } = {}) => {
     setSelectionState(sel);

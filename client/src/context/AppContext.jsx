@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEMO_DEALERS,
   DEMO_UNITS,
@@ -7,6 +7,7 @@ import {
   INITIAL_STOCK,
   MOCK_HOLDERS,
 } from "../data/mockData";
+import { flowTranslations } from "../data/flowTranslations";
 import { translations } from "../data/translations";
 import { api, clearLegacyAuthTokens, connectEvents } from "../lib/api";
 import { AppContext } from "./useApp";
@@ -32,6 +33,7 @@ function toClientUser(authPayload) {
   return {
     id: user.id,
     name: user.name,
+    isDemo: Boolean(user.isDemo),
     phone: unit.phone || "",
     role,
     unit: {
@@ -66,49 +68,46 @@ function normalizeBackendHolder(h) {
     lng: h.lng,
     address: h.address || "",
     phone: h.phone || "",
-    distanceKm: h.distanceKm ?? 1.5,
-    travelMin: h.etaMin ?? 8,
+    distanceKm: h.distanceKm,
+    travelMin: h.etaMin,
     handoverMin: 5,
     matchType,
     partListed: h.partListed,
     partCode: h.partCode,
-    quantity: h.quantityAvailable ?? 1,
+    quantity: h.quantityAvailable,
     updatedLabel: h.updatedAt ? `Updated ${formatRelTime(h.updatedAt)}` : "Recently updated",
-    a_i: Math.min(1, (h.quantityAvailable || 1) / 5),
+    a_i: Math.min(1, (h.quantityAvailable || 0) / 5),
     m_i: h.tier === 1 ? 1.0 : h.tier === 2 ? 0.85 : 0.5,
-    r_i: Number(((h.trustScore || 80) / 100).toFixed(2)),
+    r_i: Number(((h.trustScore ?? 80) / 100).toFixed(2)),
     replyBadge: h.hasTelegram ? "Telegram connected" : "App / phone alert",
     hasTelegram: Boolean(h.hasTelegram),
     isOpen: true,
-    score: Number(((h.score || 50) / 100).toFixed(3)),
-    defaultTerms:
-      h.unitType === "dealer"
-        ? { type: "sell", price: 520, deliveryNote: "Counter pickup" }
-        : { type: "lend", returnDays: 7, fallbackPrice: 480 },
+    score: Number(((h.score || 0) / 100).toFixed(3)),
+    // Terms are only known once the holder replies.
+    defaultTerms: null,
   };
 }
 
 function normalizeIncomingAlert(a) {
-  const statusMap = { sent: "pending", seen: "pending" };
-  const status = statusMap[a.status] || a.status;
+  const open = ["open", "matched"].includes(a.request_status);
+  let status = a.status;
+  if (status === "sent" || status === "seen") status = open ? "pending" : "expired";
   const terms = a.offered_terms;
   let offeredTerms = "";
   if (terms?.type === "sell") offeredTerms = `₹${terms.price ?? 0}`;
   else if (terms?.type === "lend") offeredTerms = `${terms.returnDays ?? 7}d`;
-  else if (status === "partial") offeredTerms = "Partial";
-  else if (status === "no") offeredTerms = "No";
+  if (status === "partial" && terms?.quantity) offeredTerms = `${terms.quantity} pcs`;
 
   return {
     id: a.id,
     requestId: a.request_id,
     wave: a.wave_number || 1,
     status,
-    rawStatus: a.status,
     requesterUnit: a.requester_unit || a.requester_company || "Cluster Unit",
     distanceKm: a.distance_km ?? "—",
     neededPart: a.raw_query,
     neededQty: a.quantity || 1,
-    yourStockMatch: a.machine_name ? `For ${a.machine_name}` : "Shared cluster match",
+    yourStockMatch: a.machine_name || "—",
     matchType: "Live",
     urgency: `Line Down ${formatRelTime(a.started_at || a.created_at)}`,
     offeredTerms,
@@ -122,59 +121,48 @@ function normalizeLoan(l) {
     overdue: "Overdue",
     settled: "Settled",
   };
-  let daysLeft = l.daysLeft;
-  if (daysLeft === undefined || daysLeft === null) {
-    daysLeft = l.dueDate || l.due_date
-      ? Math.ceil((new Date(l.dueDate || l.due_date).getTime() - Date.now()) / 86400000)
-      : 0;
-  }
   return {
     id: l.id,
     handoverId: l.handoverId,
     direction: l.direction || "borrowed",
-    partName: l.partName || l.part_name || "Spare Part",
-    otherUnit: l.otherUnit || l.other_unit_name || "Partner Unit",
+    partName: l.partName || "Spare Part",
+    otherUnit: l.otherUnit || "Partner Unit",
     quantity: l.quantity || 1,
     type: l.type,
-    daysLeft,
+    daysLeft: l.daysLeft ?? 0,
     status: statusMap[l.status] || l.status || "Open",
-    agreedPrice: l.agreedPrice ?? l.agreed_price ?? 0,
-    lendingFee: l.lendingFee ?? l.lending_fee ?? 0,
-    dateIssued: formatRelTime(l.dateIssued || l.created_at),
+    agreedPrice: l.agreedPrice ?? 0,
+    lendingFee: l.lendingFee ?? 0,
+    dateIssued: formatRelTime(l.dateIssued),
+    disputeReason: l.disputeReason || null,
   };
 }
 
-function normalizeHandover(h, existingHolder = null, explicitPickupCode = null) {
+function normalizeHandover(h, myUnitId) {
   return {
     id: h.id,
-    requestId: h.requestId || h.request_id,
-    holder: h.holderUnit
-      ? {
-          id: h.holderUnit.id,
-          unitName: h.holderUnit.name || h.holderUnit.companyName,
-          address: h.holderUnit.address || "",
-          phone: h.holderUnit.phone || "",
-          lat: h.holderUnit.lat,
-          lng: h.holderUnit.lng,
-          travelMin: existingHolder?.travelMin ?? 8,
-        }
-      : existingHolder || {
-          id: h.winning_holder_id,
-          unitName: h.holder_unit_name || h.holder_company || "Supplier Unit",
-          address: h.holder_address || "",
-          phone: h.holder_phone || "",
-          travelMin: 8,
-        },
-    partName: h.partName || h.part_name || "Spare Part",
+    requestId: h.requestId,
+    role: h.winningHolderId === myUnitId ? "holder" : "requester",
+    holder: {
+      id: h.winningHolderId,
+      unitName: h.holderUnit?.name || h.holderUnit?.companyName || "Supplier Unit",
+      address: h.holderUnit?.address || "",
+      phone: h.holderUnit?.phone || "",
+      lat: h.holderUnit?.lat,
+      lng: h.holderUnit?.lng,
+    },
+    requester: {
+      unitName: h.requesterUnit?.name || h.requesterUnit?.companyName || "Requesting Unit",
+      phone: h.requesterUnit?.phone || "",
+    },
+    partName: h.partName || "Spare Part",
     quantity: h.quantity || 1,
-    terms: h.terms || { type: "lend", returnDays: 7, fallbackPrice: 480 },
-    pickupCode: explicitPickupCode || h.pickupCode || h.pickup_code || "Sent to Telegram",
-    hasPlaintextCode: Boolean(explicitPickupCode || h.pickupCode),
+    terms: h.terms || {},
     status: h.status,
     startedAt: h.createdAt ? new Date(h.createdAt).getTime() : Date.now(),
-    wrongAttempts: h.wrongAttempts ?? h.wrong_attempts ?? 0,
-    downtimeMin: h.downtimeMin ?? h.downtime_min ?? null,
-    costSaved: h.costSaved ?? h.cost_saved ?? null,
+    wrongAttempts: h.wrongAttempts ?? 0,
+    downtimeMin: h.downtimeMin ?? null,
+    costSaved: h.costSaved ?? null,
   };
 }
 
@@ -187,11 +175,51 @@ const WAVE_STATUS_LABELS = {
   expired: "Expired",
 };
 
+const EMPTY_WAVE = {
+  active: false,
+  waveNumber: 1,
+  expiresAt: null,
+  statuses: {}, // holder unit id -> 'Sent' | 'Seen' | 'Yes' | 'No' | 'Partial'
+  responses: [], // offers the requester can accept (Yes / Partial)
+  winningHolder: null,
+};
+
+function buildLiveWave(alerts, holders, waveExpiresAt) {
+  if (!alerts?.length) return EMPTY_WAVE;
+  const statuses = {};
+  const responses = [];
+  alerts.forEach((a) => {
+    statuses[a.holder_unit_id] = WAVE_STATUS_LABELS[a.status] || a.status;
+    if (a.status !== "yes" && a.status !== "partial") return;
+    const match = holders.find((h) => h.id === a.holder_unit_id);
+    responses.push({
+      alertId: a.id,
+      status: a.status,
+      terms: a.offered_terms || null,
+      id: a.holder_unit_id,
+      unitName: match?.unitName || a.unit_name || a.company_name,
+      partListed: match?.partListed || "",
+    });
+  });
+  responses.sort((a, b) => (a.status === "yes" ? 0 : 1) - (b.status === "yes" ? 0 : 1));
+  return {
+    active: true,
+    waveNumber: Math.max(...alerts.map((a) => a.wave_number || 1)),
+    expiresAt: waveExpiresAt ? new Date(waveExpiresAt).getTime() : null,
+    statuses,
+    responses,
+    winningHolder: responses[0] || null,
+  };
+}
+
+const EMPTY_STATS = { breakdownsSolved: 0, medianDowntimeMin: 0, clusterFillRate: 0 };
+const DEMO_STATS = { breakdownsSolved: 47, medianDowntimeMin: 18, clusterFillRate: 89 };
+
 export function AppProvider({ children }) {
   const [lang, setLang] = useState("en");
   const [theme, setTheme] = useState(() => {
     try {
-      const saved = localStorage.getItem("junction-theme");
+      const saved = localStorage.getItem("junction-theme") || localStorage.getItem("sparelink-site-theme");
       if (saved === "light" || saved === "dark") return saved;
     } catch {
       /* storage unavailable */
@@ -201,6 +229,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
     try {
       localStorage.setItem("junction-theme", theme);
     } catch {
@@ -210,41 +239,82 @@ export function AppProvider({ children }) {
 
   const toggleTheme = () => setTheme((v) => (v === "light" ? "dark" : "light"));
 
+  const t = useMemo(() => ({ ...translations[lang], flow: flowTranslations[lang] }), [lang]);
+
   const [user, setUser] = useState(null);
-  const [authMode, setAuthMode] = useState("demo"); // 'live' | 'demo'
+  // 'live' talks to the backend and nothing else. 'demo' is the offline sample app and never
+  // talks to the backend. A failed live call is shown as an error, never replaced by mock data.
+  const [authMode, setAuthMode] = useState("live");
   const [authBooting, setAuthBooting] = useState(true);
-  const [stock, setStock] = useState(INITIAL_STOCK);
-  const [loans, setLoans] = useState(INITIAL_LOANS);
-  const [incomingAlerts, setIncomingAlerts] = useState(INITIAL_INCOMING_ALERTS);
+  const [stock, setStock] = useState([]);
+  const [loans, setLoans] = useState([]);
+  const [incomingAlerts, setIncomingAlerts] = useState([]);
+  const [networkUnits, setNetworkUnits] = useState([]);
   const [telegramInfo, setTelegramInfo] = useState({ botUsername: null, deepLink: null, connected: false });
+  const [clusterStats, setClusterStats] = useState(EMPTY_STATS);
 
-  // Active emergency request lifecycle
   const [activeRequest, setActiveRequest] = useState(null);
-  const [waveState, setWaveState] = useState({
-    active: false,
-    waveNumber: 1,
-    countdownSec: 300,
-    statuses: {}, // holderId -> 'Sent' | 'Seen' | 'Yes' | 'No' | 'Partial'
-    winningHolder: null,
-  });
+  const [waveState, setWaveState] = useState(EMPTY_WAVE);
 
-  // Active handover / pickup code lifecycle
-  const [activeHandover, setActiveHandover] = useState(null);
-  const [clusterStats, setClusterStats] = useState({
-    breakdownsSolved: 47,
-    medianDowntimeMin: 18,
-    clusterFillRate: 89,
-  });
+  const [handovers, setHandovers] = useState([]);
+  const [selectedHandoverId, setSelectedHandoverId] = useState(null);
+  // Plain pickup codes this browser has been shown. The server only stores a hash.
+  const [pickupCodes, setPickupCodes] = useState({});
 
-  const sseCleanupRef = useRef(null);
-  const activeReqRef = useRef(activeRequest);
-  useEffect(() => {
-    activeReqRef.current = activeRequest;
-  }, [activeRequest]);
-  const t = translations[lang];
+  const unitId = user?.unit?.id || null;
+  const clusterId = user?.unit?.clusterId;
+  const isLive = authMode === "live";
+
+  const activeHandover = useMemo(() => {
+    const found =
+      handovers.find((h) => h.id === selectedHandoverId) ||
+      handovers.find((h) => h.status !== "line_running") ||
+      null;
+    if (!found) return null;
+    return { ...found, pickupCode: pickupCodes[found.id] || found.pickupCode || null };
+  }, [handovers, selectedHandoverId, pickupCodes]);
+
+  const resetData = useCallback(() => {
+    setStock([]);
+    setLoans([]);
+    setIncomingAlerts([]);
+    setNetworkUnits([]);
+    setTelegramInfo({ botUsername: null, deepLink: null, connected: false });
+    setClusterStats(EMPTY_STATS);
+    setActiveRequest(null);
+    setWaveState(EMPTY_WAVE);
+    setHandovers([]);
+    setSelectedHandoverId(null);
+    setPickupCodes({});
+  }, []);
+
+  const refreshRequest = useCallback(async () => {
+    const res = await api.getActiveRequest();
+    if (!res?.request) {
+      setActiveRequest(null);
+      setWaveState(EMPTY_WAVE);
+      return null;
+    }
+    const holders = (res.holders || []).map(normalizeBackendHolder);
+    const req = {
+      id: res.request.id,
+      requesterId: res.request.requester_unit_id,
+      rawQuery: res.request.raw_query,
+      partKey: res.request.normalized_part_key,
+      quantity: res.request.quantity,
+      machine: res.request.machine_name,
+      startedAt: new Date(res.request.started_at).getTime(),
+      status: res.request.status,
+      ownStockMatch: res.ownStockMatch,
+      holders,
+    };
+    setActiveRequest(req);
+    setWaveState(buildLiveWave(res.alerts, holders, res.waveExpiresAt));
+    return req;
+  }, []);
 
   const refreshTelegramLink = useCallback(async () => {
-    if (authMode !== "live") return null;
+    if (!isLive) return null;
     try {
       const info = await api.getTelegramLink();
       setTelegramInfo(info);
@@ -252,18 +322,21 @@ export function AppProvider({ children }) {
     } catch {
       return null;
     }
-  }, [authMode]);
+  }, [isLive]);
 
-  const syncClusterData = useCallback(async (clusterId) => {
-    try {
-      const [stockRes, loansRes, alertsRes, handoversRes, metricsRes, tgRes] =
+  const syncClusterData = useCallback(
+    async (forUnitId, forClusterId) => {
+      if (!forUnitId) return;
+      const [stockRes, loansRes, alertsRes, handoversRes, metricsRes, networkRes, tgRes] =
         await Promise.allSettled([
           api.getStock(),
           api.getLoans("all"),
           api.getIncomingAlerts(),
           api.getHandovers(),
-          api.getClusterMetrics(clusterId),
+          api.getClusterMetrics(forClusterId),
+          api.getClusterMetrics(),
           api.getTelegramLink(),
+          refreshRequest(),
         ]);
 
       if (stockRes.status === "fulfilled" && Array.isArray(stockRes.value?.items)) {
@@ -276,13 +349,10 @@ export function AppProvider({ children }) {
         setIncomingAlerts(alertsRes.value.alerts.map(normalizeIncomingAlert));
       }
       if (handoversRes.status === "fulfilled" && Array.isArray(handoversRes.value?.handovers)) {
-        const list = handoversRes.value.handovers;
-        const current = list.find((h) => h.status !== "line_running") || null;
-        setActiveHandover((prev) => {
-          if (!current) return prev?.status === "line_running" ? prev : null;
-          const keepCode = prev?.id === current.id && prev?.hasPlaintextCode ? prev.pickupCode : null;
-          return normalizeHandover(current, prev?.holder, keepCode);
-        });
+        setHandovers(handoversRes.value.handovers.map((h) => normalizeHandover(h, forUnitId)));
+      }
+      if (networkRes.status === "fulfilled" && Array.isArray(networkRes.value?.units)) {
+        setNetworkUnits(networkRes.value.units);
       }
       if (metricsRes.status === "fulfilled" && metricsRes.value) {
         const m = metricsRes.value;
@@ -305,10 +375,11 @@ export function AppProvider({ children }) {
       if (tgRes.status === "fulfilled" && tgRes.value) {
         setTelegramInfo(tgRes.value);
       }
-    } catch {
-      /* keep fallback state */
-    }
-  }, []);
+    },
+    [refreshRequest]
+  );
+
+  const sync = useCallback(() => syncClusterData(unitId, clusterId), [syncClusterData, unitId, clusterId]);
 
   // Restore HttpOnly session on mount
   useEffect(() => {
@@ -321,7 +392,7 @@ export function AppProvider({ children }) {
         const clientUser = toClientUser(me);
         setUser(clientUser);
         setAuthMode("live");
-        syncClusterData(clientUser.unit?.clusterId);
+        syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
       } catch {
         /* no active cookie session */
       } finally {
@@ -333,209 +404,90 @@ export function AppProvider({ children }) {
     };
   }, [syncClusterData]);
 
-  // Subscribe to SSE real-time events when authenticated in live mode
+  // Real-time updates. Every event just re-reads the server state, and so does a reconnect.
   useEffect(() => {
-    if (sseCleanupRef.current) {
-      sseCleanupRef.current();
-      sseCleanupRef.current = null;
-    }
-    if (authMode !== "live" || !user) return;
-
-    const clusterId = user?.unit?.clusterId;
-    const close = connectEvents({
-      "alert:incoming": () => {
-        api
-          .getIncomingAlerts()
-          .then((res) => {
-            if (Array.isArray(res?.alerts)) {
-              setIncomingAlerts(res.alerts.map(normalizeIncomingAlert));
-            }
-          })
-          .catch(() => {});
-      },
-      "wave:dispatched": (ev) => {
-        if (!ev) return;
-        setWaveState((prev) => {
-          const nextStatuses = { ...prev.statuses };
-          (ev.alerts || []).forEach((a) => {
-            nextStatuses[a.holder_unit_id] = WAVE_STATUS_LABELS[a.status] || "Sent";
-          });
-          return {
-            ...prev,
-            active: true,
-            waveNumber: ev.waveNumber || prev.waveNumber,
-            statuses: nextStatuses,
-          };
-        });
-      },
-      "wave:updated": (data) => {
-        if (!data) return;
-        const label = WAVE_STATUS_LABELS[data.status] || data.status || "Sent";
-        setWaveState((prev) => {
-          const nextStatuses = { ...prev.statuses, [data.holderUnitId]: label };
-          let winningHolder = prev.winningHolder;
-          if (data.status === "yes") {
-            const found = activeReqRef.current?.holders?.find(
-              (h) => h.id === data.holderUnitId || h.unitId === data.holderUnitId
-            );
-            if (found) {
-              winningHolder = data.offeredTerms ? { ...found, defaultTerms: data.offeredTerms } : found;
-            }
-          }
-          return { ...prev, statuses: nextStatuses, winningHolder };
-        });
-      },
-      "handover:created": (ev) => {
-        if (ev?.handover) {
-          setActiveHandover(normalizeHandover(ev.handover, null, ev.pickupCode || null));
-        }
-        syncClusterData(clusterId);
-      },
-      "handover:verified": (ev) => {
-        if (ev?.handover) {
-          setActiveHandover((prev) =>
-            normalizeHandover(
-              ev.handover,
-              prev?.holder,
-              prev?.hasPlaintextCode ? prev.pickupCode : null
-            )
-          );
-        }
-      },
-      "handover:completed": (ev) => {
-        if (ev?.handover) {
-          setActiveHandover((prev) =>
-            normalizeHandover(
-              ev.handover,
-              prev?.holder,
-              prev?.hasPlaintextCode ? prev.pickupCode : null
-            )
-          );
-        }
-        syncClusterData(clusterId);
-      },
-      "loan:created": () => syncClusterData(clusterId),
-      "loan:updated": () => syncClusterData(clusterId),
-      "loan:reminder": () => syncClusterData(clusterId),
-    });
-    sseCleanupRef.current = close;
-
-    return () => {
-      close();
-      sseCleanupRef.current = null;
+    if (!isLive || !unitId) return;
+    const refetch = () => {
+      syncClusterData(unitId, clusterId);
     };
-  }, [authMode, user, syncClusterData]);
-
-  const resetSessionWorkflows = useCallback(() => {
-    setActiveRequest(null);
-    setActiveHandover(null);
-    setWaveState({
-      active: false,
-      waveNumber: 1,
-      countdownSec: 300,
-      statuses: {},
-      winningHolder: null,
+    return connectEvents({
+      connected: refetch,
+      "alert:incoming": refetch,
+      "wave:dispatched": refetch,
+      "wave:updated": refetch,
+      "handover:created": refetch,
+      "handover:updated": refetch,
+      "handover:verified": refetch,
+      "handover:completed": refetch,
+      "handover:cancelled": refetch,
+      "loan:created": refetch,
+      "loan:updated": refetch,
+      "loan:reminder": refetch,
     });
-  }, []);
+  }, [isLive, unitId, clusterId, syncClusterData]);
 
-  const login = async ({ username, password, rememberMe = true }) => {
-    const res = await api.login({ username, password, rememberMe });
-    const clientUser = toClientUser(res);
-    resetSessionWorkflows();
+  const enterLive = async (authPayload) => {
+    const clientUser = toClientUser(authPayload);
+    resetData();
     setUser(clientUser);
     setAuthMode("live");
-    await syncClusterData(clientUser.unit?.clusterId);
+    await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
     return clientUser;
   };
 
-  const signup = async (payload) => {
-    const res = await api.signup(payload);
-    const clientUser = toClientUser(res);
-    resetSessionWorkflows();
-    setUser(clientUser);
-    setAuthMode("live");
-    await syncClusterData(clientUser.unit?.clusterId);
-    return clientUser;
-  };
+  const login = async ({ username, password, rememberMe = true }) =>
+    enterLive(await api.login({ username, password, rememberMe }));
 
-  const loginAsDemo = async (role = "factory", customUnit = null, unitId = null) => {
-    resetSessionWorkflows();
-    if (customUnit) {
-      try {
-        const res = await api.signup({
-          companyName: customUnit.name,
-          unitName: customUnit.name,
-          unitType: customUnit.role || role,
-          contactName: customUnit.contactPerson || "Supervisor",
-          address: customUnit.address || "",
-          phone: customUnit.phone || "",
-          lat: customUnit.lat ?? null,
-          lng: customUnit.lng ?? null,
-          machines: customUnit.machines || [],
-        });
-        const clientUser = toClientUser(res);
-        setUser(clientUser);
-        setAuthMode("live");
-        await syncClusterData(clientUser.unit?.clusterId);
-        return clientUser;
-      } catch {
-        // Fallback to local demo state if server is offline
-      }
-      const baseUnit = customUnit;
-      setAuthMode("demo");
-      setUser({
-        name: baseUnit.contactPerson,
-        phone: baseUnit.phone,
-        role: baseUnit.role,
-        unit: baseUnit,
-      });
-      return;
-    }
+  const signup = async (payload) => enterLive(await api.signup(payload));
 
-    const resolvedUnitId = unitId || (role === "factory" ? "unit-b" : undefined);
+  const loginAsDemo = async (role = "factory", unitIdArg = null) => {
+    const resolvedUnitId = unitIdArg || (role === "factory" ? "unit-b" : undefined);
+    let res;
     try {
-      const res = await api.demoLogin(resolvedUnitId ? { unitId: resolvedUnitId } : { unitType: role });
-      const clientUser = toClientUser(res);
-      setUser(clientUser);
-      setAuthMode("live");
-      await syncClusterData(clientUser.unit?.clusterId);
-      return clientUser;
-    } catch {
+      res = await api.demoLogin(resolvedUnitId ? { unitId: resolvedUnitId } : { unitType: role });
+    } catch (err) {
+      // Only an unreachable server drops into the offline demo; any other error is shown.
+      if (!err.network) throw err;
       const baseUnit =
-        (resolvedUnitId && DEMO_DEALERS.find((d) => d.id === resolvedUnitId)) ||
-        DEMO_UNITS[role];
+        (resolvedUnitId && DEMO_DEALERS.find((d) => d.id === resolvedUnitId)) || DEMO_UNITS[role];
+      resetData();
+      setStock(INITIAL_STOCK);
+      setLoans(INITIAL_LOANS);
+      setIncomingAlerts(INITIAL_INCOMING_ALERTS);
+      setClusterStats(DEMO_STATS);
       setAuthMode("demo");
       setUser({
         name: baseUnit.contactPerson,
+        isDemo: true,
         phone: baseUnit.phone,
         role: baseUnit.role,
         unit: baseUnit,
       });
+      return null;
     }
+    return enterLive(res);
   };
 
-  const switchRole = () => {
-    if (!user) return;
-    const nextRole = user.role === "factory" ? "dealer" : "factory";
-    loginAsDemo(nextRole);
+  const switchRole = async () => {
+    // Switching accounts is a demo convenience; a real account is never signed out by it.
+    if (!user?.isDemo) return;
+    await loginAsDemo(user.role === "factory" ? "dealer" : "factory");
   };
 
   const logout = async () => {
     clearLegacyAuthTokens();
     try {
-      if (authMode === "live") await api.logout();
+      if (isLive) await api.logout();
     } catch {
       /* ignore */
     }
     setUser(null);
-    setAuthMode("demo");
-    setActiveRequest(null);
-    setActiveHandover(null);
-    setTelegramInfo({ botUsername: null, deepLink: null, connected: false });
+    setAuthMode("live");
+    resetData();
   };
 
   const saveScannedStock = async (newItems) => {
-    if (authMode === "live") {
+    if (isLive) {
       const res = await api.createStock({ items: newItems });
       const normalized = (res?.items || []).map(normalizeStockItem);
       setStock((prev) => [...normalized, ...prev]);
@@ -545,43 +497,18 @@ export function AppProvider({ children }) {
     return newItems;
   };
 
-  const startLineDown = async ({ rawQuery, partKey, quantity, machine }) => {
-    if (authMode === "live") {
-      const res = await api.createRequest({ rawQuery, partKey, quantity, machine });
-      const holders = (res.holders || []).map(normalizeBackendHolder);
-      const req = {
-        id: res.request.id,
-        requesterId: res.request.requester_unit_id,
-        rawQuery: res.request.raw_query,
-        partKey: res.request.normalized_part_key || partKey,
-        quantity: res.request.quantity,
-        machine: res.request.machine_name || machine,
-        startedAt: new Date(res.request.started_at).getTime(),
-        status: res.request.status,
-        ownStockMatch: res.ownStockMatch,
-        holders,
-      };
-      setActiveRequest(req);
-      setWaveState({
-        active: false,
-        waveNumber: 1,
-        countdownSec: 300,
-        statuses: {},
-        winningHolder: null,
-      });
-      return req;
+  const startLineDown = async ({ rawQuery, quantity, machine }) => {
+    if (isLive) {
+      if (activeRequest?.id) await api.cancelRequest(activeRequest.id);
+      await api.createRequest({ rawQuery, quantity, machine });
+      return refreshRequest();
     }
 
     const req = {
       id: `req-${Date.now()}`,
-      requesterId: user?.unit?.id || null,
+      requesterId: unitId,
       rawQuery,
-      partKey: partKey || {
-        category: "Bearing",
-        code: rawQuery.split(/\s+/)[0] || "6205",
-        dimensions: "Standard",
-        variant: "",
-      },
+      partKey: { category: "Bearing", code: rawQuery.split(/\s+/)[0] || "6205" },
       quantity,
       machine,
       startedAt: Date.now(),
@@ -589,219 +516,217 @@ export function AppProvider({ children }) {
       holders: MOCK_HOLDERS,
     };
     setActiveRequest(req);
-    setWaveState({
-      active: false,
-      waveNumber: 1,
-      countdownSec: 300,
-      statuses: {},
-      winningHolder: null,
-    });
+    setWaveState(EMPTY_WAVE);
     return req;
   };
 
-  const launchWaveAlerts = async (selectedIds) => {
-    const initialStatuses = {};
-    selectedIds.forEach((id) => {
-      initialStatuses[id] = "Sent";
-    });
-    setWaveState({
-      active: true,
-      waveNumber: 1,
-      countdownSec: 300,
-      statuses: initialStatuses,
-      winningHolder: null,
-    });
+  const cancelRequest = async () => {
+    if (!activeRequest) return;
+    if (isLive) await api.cancelRequest(activeRequest.id);
+    setActiveRequest(null);
+    setWaveState(EMPTY_WAVE);
+  };
 
-    if (authMode === "live" && activeRequest?.id) {
+  const launchWaveAlerts = async (selectedIds) => {
+    if (!activeRequest) return;
+    if (isLive) {
       await api.dispatchWave(activeRequest.id, { waveNumber: 1, holderIds: selectedIds });
+      await refreshRequest();
       return;
     }
-
-    setTimeout(() => {
-      setWaveState((prev) => {
-        const next = { ...prev.statuses };
-        selectedIds.forEach((id) => {
-          if (next[id] === "Sent") next[id] = "Seen";
-        });
-        return { ...prev, statuses: next };
-      });
-    }, 1200);
+    const statuses = Object.fromEntries(selectedIds.map((id) => [id, "Sent"]));
+    setWaveState({ ...EMPTY_WAVE, active: true, expiresAt: Date.now() + 300000, statuses });
   };
 
   const simulateHolderYes = (holderId) => {
-    const poolHolders = activeRequest?.holders || MOCK_HOLDERS;
-    const holder = poolHolders.find((h) => h.id === holderId) || poolHolders[0];
-    if (!holder) return;
+    if (isLive) return;
+    const holder = MOCK_HOLDERS.find((h) => h.id === holderId) || MOCK_HOLDERS[0];
+    const response = {
+      alertId: `demo-${holder.id}`,
+      status: "yes",
+      terms: holder.defaultTerms,
+      id: holder.id,
+      unitName: holder.unitName,
+      partListed: holder.partListed,
+    };
     setWaveState((prev) => ({
       ...prev,
       statuses: { ...prev.statuses, [holder.id]: "Yes" },
-      winningHolder: holder,
+      responses: [response],
+      winningHolder: response,
     }));
   };
 
-  const acceptOffer = async (holder) => {
-    if (authMode === "live" && activeRequest?.id && !String(activeRequest.id).startsWith("req-17")) {
-      try {
-        const res = await api.acceptOffer(activeRequest.id, {
-          holderUnitId: holder.unitId || holder.id,
-          stockId: holder.stockId,
-          partName: holder.partListed,
-          terms: holder.defaultTerms,
-        });
-        if (res?.handover) {
-          setActiveHandover(
-            normalizeHandover(
-              { ...res.handover, pickupCode: res.pickupCode || res.handover.pickupCode },
-              holder
-            )
-          );
-          return;
-        }
-      } catch {
-        /* fallback */
-      }
+  const acceptOffer = async (response) => {
+    if (isLive) {
+      if (!activeRequest) throw new Error("There is no open request to accept an offer for.");
+      const res = await api.acceptOffer(activeRequest.id, { alertId: response.alertId });
+      setPickupCodes((prev) => ({ ...prev, [res.handover.id]: res.pickupCode }));
+      setSelectedHandoverId(res.handover.id);
+      await sync();
+      return;
     }
 
-    const code = String(Math.floor(1000 + Math.random() * 9000));
+    const holder = MOCK_HOLDERS.find((h) => h.id === response.id) || MOCK_HOLDERS[0];
     const local = {
       id: `hnd-${Date.now()}`,
+      role: "requester",
       holder,
+      requester: { unitName: user?.unit?.name || "", phone: user?.phone || "" },
       partName: holder.partListed,
       quantity: activeRequest?.quantity || 1,
       terms: holder.defaultTerms,
-      pickupCode: code,
-      hasPlaintextCode: true,
+      pickupCode: String(Math.floor(1000 + Math.random() * 9000)),
       status: "awaiting_pickup",
       startedAt: activeRequest?.startedAt || Date.now() - 38 * 60000,
       wrongAttempts: 0,
       downtimeMin: null,
     };
-    setActiveHandover(local);
-    return local;
+    setHandovers([local]);
+    setSelectedHandoverId(local.id);
   };
+
+  const patchLocalHandover = (id, patch) =>
+    setHandovers((prev) => prev.map((h) => (h.id === id ? { ...h, ...patch } : h)));
 
   const verifyPickupCode = async (enteredCode) => {
     if (!activeHandover) return { ok: false, error: "No active handover" };
+    const id = activeHandover.id;
 
-    if (authMode === "live") {
+    if (isLive) {
       try {
-        const res = await api.verifyHandover(activeHandover.id, enteredCode);
-        setActiveHandover((prev) =>
-          normalizeHandover(
-            res.handover,
-            prev?.holder,
-            prev?.hasPlaintextCode ? prev.pickupCode : null
-          )
-        );
+        await api.verifyHandover(id, enteredCode);
+        setSelectedHandoverId(id);
+        await sync();
         return { ok: true };
       } catch (err) {
-        const attempts = err.data?.attempts ?? activeHandover.wrongAttempts + 1;
-        setActiveHandover((prev) => (prev ? { ...prev, wrongAttempts: attempts } : prev));
-        return { ok: false, attempts, locked: err.data?.locked, error: err.message };
+        if (err.data?.attempts !== undefined) patchLocalHandover(id, { wrongAttempts: err.data.attempts });
+        return { ok: false, error: err.message };
       }
     }
 
     if (enteredCode === activeHandover.pickupCode) {
-      setActiveHandover((prev) => ({ ...prev, status: "handed_over" }));
+      patchLocalHandover(id, { status: "handed_over" });
       return { ok: true };
     }
     const attempts = activeHandover.wrongAttempts + 1;
-    setActiveHandover((prev) => ({ ...prev, wrongAttempts: attempts }));
+    patchLocalHandover(id, { wrongAttempts: attempts });
     return { ok: false, attempts };
+  };
+
+  const regeneratePickupCode = async () => {
+    if (!activeHandover) return;
+    const id = activeHandover.id;
+    const code = isLive
+      ? (await api.regeneratePickupCode(id)).pickupCode
+      : String(Math.floor(1000 + Math.random() * 9000));
+    setPickupCodes((prev) => ({ ...prev, [id]: code }));
+    patchLocalHandover(id, { wrongAttempts: 0, ...(isLive ? {} : { pickupCode: code }) });
+  };
+
+  const cancelHandover = async () => {
+    if (!activeHandover) return;
+    const id = activeHandover.id;
+    if (isLive) await api.cancelHandover(id);
+    setSelectedHandoverId(null);
+    setHandovers((prev) => prev.filter((h) => h.id !== id));
+    if (isLive) await sync();
   };
 
   const markLineRunning = async (solvedWithSpareLink = true) => {
     if (!activeHandover) return;
+    const current = activeHandover;
 
-    if (authMode === "live" && !String(activeHandover.id).startsWith("hnd-17")) {
-      try {
-        const res = await api.completeHandover(activeHandover.id, solvedWithSpareLink);
-        if (res?.handover) {
-          setActiveHandover((prev) => ({
-            ...prev,
-            status: "line_running",
-            downtimeMin: res.handover.downtime_min,
-            costSaved: res.handover.cost_saved,
-            solvedWithSpareLink,
-          }));
-          setActiveRequest(null);
-          setWaveState({
-            active: false,
-            waveNumber: 1,
-            countdownSec: 300,
-            statuses: {},
-            winningHolder: null,
-          });
-          await syncClusterData(user?.unit?.clusterId);
-          return;
-        }
-      } catch {
-        /* fallback */
-      }
+    if (isLive) {
+      const res = await api.completeHandover(current.id, solvedWithSpareLink);
+      // Keep this handover selected so its downtime summary stays on screen.
+      setSelectedHandoverId(current.id);
+      patchLocalHandover(current.id, {
+        status: "line_running",
+        downtimeMin: res.downtimeMin,
+        costSaved: res.costSaved,
+      });
+      await sync();
+      return;
     }
 
-    const elapsedMin = Math.max(
-      12,
-      Math.round((Date.now() - activeHandover.startedAt) / 60000)
-    );
-    setActiveHandover((prev) => ({
-      ...prev,
-      status: "line_running",
-      downtimeMin: elapsedMin,
-      solvedWithSpareLink,
-    }));
+    const elapsedMin = Math.max(12, Math.round((Date.now() - current.startedAt) / 60000));
+    setSelectedHandoverId(current.id);
+    patchLocalHandover(current.id, { status: "line_running", downtimeMin: elapsedMin });
     setActiveRequest(null);
-    setWaveState({
-      active: false,
-      waveNumber: 1,
-      countdownSec: 300,
-      statuses: {},
-      winningHolder: null,
-    });
-
-    if (solvedWithSpareLink) {
-      setClusterStats((prev) => ({
-        ...prev,
-        breakdownsSolved: prev.breakdownsSolved + 1,
-      }));
-      setLoans((prev) => [
-        {
-          id: `loan-${Date.now()}`,
-          direction: "borrowed",
-          partName: activeHandover.partName,
-          otherUnit: activeHandover.holder.unitName,
-          quantity: activeHandover.quantity,
-          type: activeHandover.terms.type,
-          daysLeft: activeHandover.terms.returnDays || 0,
-          status: activeHandover.terms.type === "sell" ? "Settled" : "Open",
-          agreedPrice: activeHandover.terms.price || activeHandover.terms.fallbackPrice || 480,
-          lendingFee: activeHandover.terms.type === "lend" ? 40 : 0,
-          dateIssued: "Just now",
-        },
-        ...prev,
-      ]);
-    }
+    setWaveState(EMPTY_WAVE);
+    setClusterStats((prev) => ({ ...prev, breakdownsSolved: prev.breakdownsSolved + 1 }));
+    setLoans((prev) => [
+      {
+        id: `loan-${Date.now()}`,
+        direction: "borrowed",
+        partName: current.partName,
+        otherUnit: current.holder.unitName,
+        quantity: current.quantity,
+        type: current.terms.type,
+        daysLeft: current.terms.returnDays || 0,
+        status: "Open",
+        agreedPrice: current.terms.price || current.terms.fallbackPrice || 0,
+        lendingFee: 0,
+        dateIssued: "Just now",
+      },
+      ...prev,
+    ]);
   };
 
   const respondToIncomingAlert = async (alertId, payload) => {
-    if (authMode === "live") {
-      await api.respondToAlert(alertId, payload);
+    if (isLive) {
+      try {
+        await api.respondToAlert(alertId, payload);
+      } finally {
+        await sync();
+      }
+      return;
     }
+    const terms = payload.offeredTerms;
+    setIncomingAlerts((prev) =>
+      prev.map((a) =>
+        a.id === alertId
+          ? {
+              ...a,
+              status: payload.status,
+              offeredTerms:
+                terms?.type === "sell" ? `₹${terms.price}` : terms?.type === "lend" ? `${terms.returnDays}d` : "",
+            }
+          : a
+      )
+    );
   };
 
+  const settleLocally = (loanId) =>
+    setLoans((prev) => prev.map((l) => (l.id === loanId ? { ...l, status: "Settled", daysLeft: 0 } : l)));
+
   const returnLoan = async (loanId) => {
-    if (authMode === "live") {
-      await api.returnLoan(loanId);
-      await syncClusterData(user?.unit?.clusterId);
-    }
+    if (!isLive) return settleLocally(loanId);
+    await api.returnLoan(loanId);
+    await sync();
   };
 
   const settleLoan = async (loanId, payload = {}) => {
-    if (authMode === "live") {
-      await api.settleLoan(loanId, payload);
-      await syncClusterData(user?.unit?.clusterId);
-    }
+    if (!isLive) return settleLocally(loanId);
+    await api.settleLoan(loanId, payload);
+    await sync();
   };
+
+  const disputeLoan = async (loanId, reason) => {
+    if (!isLive) {
+      setLoans((prev) => prev.map((l) => (l.id === loanId ? { ...l, disputeReason: reason } : l)));
+      return;
+    }
+    await api.disputeLoan(loanId, reason);
+    await sync();
+  };
+
+  // Holders shown on the dashboard: sample data offline, the open request's real matches live.
+  const holders = useMemo(
+    () => (isLive ? activeRequest?.holders || [] : MOCK_HOLDERS),
+    [isLive, activeRequest]
+  );
 
   return (
     <AppContext.Provider
@@ -823,25 +748,31 @@ export function AppProvider({ children }) {
         setStock,
         saveScannedStock,
         loans,
-        setLoans,
         returnLoan,
         settleLoan,
+        disputeLoan,
         incomingAlerts,
-        setIncomingAlerts,
         respondToIncomingAlert,
         activeRequest,
         startLineDown,
+        cancelRequest,
         waveState,
         launchWaveAlerts,
         simulateHolderYes,
+        holders,
+        networkUnits,
+        handovers,
         activeHandover,
+        selectHandover: setSelectedHandoverId,
         acceptOffer,
         verifyPickupCode,
+        regeneratePickupCode,
+        cancelHandover,
         markLineRunning,
         clusterStats,
         telegramInfo,
         refreshTelegramLink,
-        syncClusterData,
+        syncClusterData: sync,
       }}
     >
       {children}

@@ -642,3 +642,18 @@ h4,
     transform: none !important;
   }
 }
+
+.offline-banner {
+  position: relative;
+  z-index: 5;
+  margin: 76px auto -56px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1c1300;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+}

@@ -26,6 +26,29 @@ export function StatCard({ icon: Icon, label, value, suffix, sub, accent = "#286
   );
 }
 
+export function KpiTile({ icon: Icon, label, value, suffix, accent, index = 0, hint, progress }) {
+  const shown = useCountUp(value, true, 1200);
+  return (
+    <article className="kpi" style={{ "--accent": accent, "--i": index }} title={hint}>
+      <span className="kpi__icon" aria-hidden="true">
+        <Icon size={18} strokeWidth={2} />
+      </span>
+      <div className="kpi__body">
+        <div className="kpi__value">
+          {shown}
+          {suffix && <small>{suffix}</small>}
+        </div>
+        <div className="kpi__label">{label}</div>
+      </div>
+      {progress != null && (
+        <span className="kpi__bar" aria-hidden="true">
+          <i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
+        </span>
+      )}
+    </article>
+  );
+}
+
 export function RingGauge({ value, max = 100, color = "#23B8A4", size = 46, stroke = 5 }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;

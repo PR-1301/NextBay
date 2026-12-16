@@ -38,6 +38,11 @@ function ProtectedApp() {
   return <AppShell />;
 }
 
+function FactoryOnly({ children }) {
+  const { user } = useApp();
+  return user?.role === "dealer" ? <Navigate to="/app/requests" replace /> : children;
+}
+
 function DefaultAppRedirect() {
   const { user, authBooting } = useApp();
   if (authBooting) return <PageSkeleton />;
@@ -93,7 +98,11 @@ export default function App() {
                 </Suspense>
               }
             />
-            <Route path="line-down" element={<LineDownPage />} />
+            <Route path="line-down" element={
+                <FactoryOnly>
+                  <LineDownPage />
+                </FactoryOnly>
+              } />
             <Route path="requests" element={<DealerRequestsPage />} />
             <Route path="stock" element={<StockPage />} />
             <Route path="handover" element={<HandoverPage />} />

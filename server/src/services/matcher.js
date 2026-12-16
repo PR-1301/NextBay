@@ -15,24 +15,59 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function classifyMatchTier(targetKey, candidate) {
-  const tCode = (targetKey.code || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const cCode = (candidate.part_code || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const tCat = (targetKey.category || "").toLowerCase();
-  const cCat = (candidate.category || "").toLowerCase();
-  const tBrand = (targetKey.brand || "").toLowerCase();
-  const cBrand = (candidate.brand || "").toLowerCase();
+function compact(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
 
-  const codeExact = tCode && cCode && (cCode === tCode || cCode.includes(tCode) || tCode.includes(cCode));
+function baseCode(code, category) {
+  const c = compact(code);
+  if (category === "bearing") return c.replace(/(2rs1?|zz|2z|rs|z)$/, "");
+  return c;
+}
 
-  if (codeExact && (tBrand === "generic" || !tBrand || cBrand === tBrand)) {
-    return { tier: 1, tierLabel: "Exact" };
-  }
-  if (codeExact) {
+/** Seal / shield type of a bearing, or "" when the text does not say. */
+function bearingVariant(...texts) {
+  const t = texts.map((x) => String(x || "").toLowerCase()).join(" ");
+  if (/(2rs|\brs\b|\d\s*rs\b|sealed|rubber)/.test(t)) return "sealed";
+  if (/(zz|2z|\bz\b|\dz\b|shield)/.test(t)) return "shielded";
+  if (/\bopen\b/.test(t)) return "open";
+  return "";
+}
+
+export function classifyMatchTier(targetKey, candidate, rawQuery = "") {
+  const tCatRaw = String(targetKey.category || "").toLowerCase();
+  const tCat = tCatRaw === "general" ? "" : compact(tCatRaw);
+  const cCatRaw = String(candidate.category || "").toLowerCase();
+  const cCat = cCatRaw === "general" ? "" : compact(cCatRaw);
+
+  // A valve is never a belt, whatever their codes look like.
+  if (tCat && cCat && tCat !== cCat) return null;
+
+  const category = tCat || cCat;
+  const tCode = baseCode(targetKey.code, category);
+  const cCode = baseCode(candidate.part_code, category);
+
+  if (tCode && cCode) {
+    if (tCode !== cCode) return null;
+    if (category === "bearing") {
+      const tVar = bearingVariant(targetKey.variant, targetKey.code, rawQuery);
+      const cVar = bearingVariant(candidate.variant, candidate.part_code, candidate.cleaned_name);
+      if (tVar && cVar && tVar !== cVar) return { tier: 3, tierLabel: "Substitute" };
+    }
+    const tBrand = String(targetKey.brand || "").toLowerCase();
+    const cBrand = String(candidate.brand || "").toLowerCase();
+    if (!tBrand || tBrand === "generic" || cBrand === tBrand) return { tier: 1, tierLabel: "Exact" };
     return { tier: 2, tierLabel: "Equivalent" };
   }
-  if (tCat && tCat !== "general" && cCat === tCat) {
-    return { tier: 3, tierLabel: "Substitute" };
+
+  // No usable code in the query: offer same-category stock as a substitute.
+  if (!tCode && tCat && tCat === cCat) return { tier: 3, tierLabel: "Substitute" };
+
+  // Uncategorised query: every meaningful word must appear in the listed part.
+  if (!tCode && !tCat) {
+    const words = String(rawQuery || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+    const hay = `${candidate.cleaned_name || ""} ${candidate.raw_text || ""}`.toLowerCase();
+    if (words.length > 0 && words.every((w) => hay.includes(w))) return { tier: 3, tierLabel: "Substitute" };
   }
   return null;
 }
@@ -49,7 +84,7 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
     [requesterUnitId]
   );
   const ownStockMatch =
-    ownRows.find((row) => classifyMatchTier(norm, row) !== null) || null;
+    ownRows.find((row) => classifyMatchTier(norm, row, rawQuery) !== null) || null;
 
   // 2. Query nearby shared stock from other units
   const { rows: candidateRows } = await query(
@@ -63,7 +98,7 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
 
   const ranked = [];
   for (const row of candidateRows) {
-    const match = classifyMatchTier(norm, row);
+    const match = classifyMatchTier(norm, row, rawQuery);
     if (!match) continue;
 
     const distanceKm = Number(
@@ -108,6 +143,10 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
 
   ranked.sort((a, b) => b.score - a.score);
 
+  // One entry per unit (its best-scoring stock row), so a holder is listed and alerted once.
+  const seenUnits = new Set();
+  const holders = ranked.filter((h) => !seenUnits.has(h.unitId) && seenUnits.add(h.unitId));
+
   return {
     normalizedPartKey: norm,
     ownStockMatch: ownStockMatch
@@ -118,6 +157,6 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
           unit: ownStockMatch.unit_measure,
         }
       : null,
-    holders: ranked,
+    holders,
   };
 }

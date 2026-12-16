@@ -18,7 +18,7 @@ import { SAMPLE_SCAN_ROWS } from "../data/mockData";
 import { api, compressImageToJpegBase64 } from "../lib/api";
 
 export function StockPage() {
-  const { user, stock, setStock, saveScannedStock, syncClusterData, authMode, t } = useApp();
+  const { stock, setStock, saveScannedStock, syncClusterData, authMode, lang, t } = useApp();
   const [query, setQuery] = useState("");
   const [listening, setListening] = useState(false);
 
@@ -44,7 +44,7 @@ export function StockPage() {
     setStock((prev) => prev.map((item) => ({ ...item, shared: next })));
     if (authMode === "live") {
       api.shareAllStock(next).catch(() => {
-        syncClusterData(user?.unit?.clusterId);
+        syncClusterData();
       });
     }
   };
@@ -57,7 +57,7 @@ export function StockPage() {
     );
     if (authMode === "live") {
       api.updateStock(id, { shared: nextShared }).catch(() => {
-        syncClusterData(user?.unit?.clusterId);
+        syncClusterData();
       });
     }
   };
@@ -79,17 +79,35 @@ export function StockPage() {
     );
     if (authMode === "live") {
       api.updateStock(id, { quantity: nextQty }).catch(() => {
-        syncClusterData(user?.unit?.clusterId);
+        syncClusterData();
       });
     }
   };
 
+  const [voiceError, setVoiceError] = useState("");
+  const SpeechRecognition =
+    typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+
   const triggerVoiceSearch = () => {
+    if (!SpeechRecognition || listening) return;
+    const rec = new SpeechRecognition();
+    rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      const heard = e.results?.[0]?.[0]?.transcript?.trim();
+      if (heard) setQuery(heard.replace(/[.?!।]+$/, ""));
+    };
+    rec.onerror = () => setVoiceError(t.flow.voiceError);
+    rec.onend = () => setListening(false);
+    setVoiceError("");
     setListening(true);
-    setTimeout(() => {
-      setQuery("6205");
+    try {
+      rec.start();
+    } catch {
       setListening(false);
-    }, 1100);
+      setVoiceError(t.flow.voiceError);
+    }
   };
 
   const startSimulatedScan = () => {
@@ -108,7 +126,7 @@ export function StockPage() {
       rawText: row.rawText || row.cleanedName || "",
       cleanedName: row.cleanedName || row.rawText || "Spare Part",
       correctedCode: code,
-      quantity: Number(row.quantity) || 1,
+      quantity: Number.isFinite(Number(row.quantity ?? 1)) ? Math.max(0, Number(row.quantity ?? 1)) : 1,
       unit: row.unit || "pcs",
       confidence,
       doubtful: confidence < 0.8,
@@ -204,7 +222,7 @@ export function StockPage() {
         id: `stk-scan-${Date.now()}-${idx}`,
         rawText: row.rawText,
         cleanedName: row.cleanedName,
-        partKey: row.partKey || {
+        partKey: row.partKey ? { ...row.partKey, code: row.correctedCode } : {
           category: row.correctedCode.startsWith("B-")
             ? "V-Belt"
             : row.correctedCode.includes("×")
@@ -247,7 +265,7 @@ export function StockPage() {
         }}
       >
         <div>
-          <h1 className="font-display" style={{ fontSize: "1.65rem", color: "#fff" }}>
+          <h1 className="font-display" style={{ fontSize: "1.65rem", color: "var(--c-strong)" }}>
             {t.stock.title}
           </h1>
           <p style={{ margin: "4px 0 0", fontSize: "0.88rem", color: "var(--text-secondary)" }}>
@@ -297,14 +315,15 @@ export function StockPage() {
               width: "100%",
               padding: "12px 14px 12px 42px",
               borderRadius: "14px",
-              background: "rgba(13, 18, 34, 0.78)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: "#fff",
+              background: "var(--c-field)",
+              border: "1px solid rgba(var(--c-tint), 0.12)",
+              color: "var(--c-strong)",
               fontSize: "0.94rem",
               outline: "none",
             }}
           />
         </div>
+        {SpeechRecognition && (
         <button
           type="button"
           onClick={triggerVoiceSearch}
@@ -312,14 +331,20 @@ export function StockPage() {
           style={{
             padding: "0 16px",
             borderRadius: "14px",
-            borderColor: listening ? "var(--brand-accent)" : "rgba(255,255,255,0.12)",
-            color: listening ? "var(--brand-accent)" : "#fff",
+            borderColor: listening ? "var(--brand-accent)" : "rgba(var(--c-tint), 0.12)",
+            color: listening ? "var(--brand-accent)" : "var(--c-strong)",
           }}
           title="Speak part name"
         >
           <Mic size={18} />
         </button>
+        )}
       </div>
+      {(listening || voiceError) && (
+        <div role="status" style={{ fontSize: "0.8rem", color: voiceError ? "#e06060" : "var(--text-secondary)" }}>
+          {listening ? t.flow.listening : voiceError}
+        </div>
+      )}
 
       {/* Stock Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))", gap: "14px" }}>
@@ -346,12 +371,12 @@ export function StockPage() {
                       fontWeight: 700,
                       textTransform: "uppercase",
                       letterSpacing: "0.1em",
-                      color: "var(--brand-accent)",
+                      color: "var(--c-accent-text)",
                     }}
                   >
                     {item.partKey.category}
                   </span>
-                  <h3 className="font-display" style={{ fontSize: "1.05rem", color: "#fff", marginTop: "2px" }}>
+                  <h3 className="font-display" style={{ fontSize: "1.05rem", color: "var(--c-strong)", marginTop: "2px" }}>
                     {item.cleanedName}
                   </h3>
                 </div>
@@ -369,9 +394,9 @@ export function StockPage() {
                     borderRadius: "9999px",
                     border: item.shared
                       ? "1px solid rgba(81, 189, 131, 0.4)"
-                      : "1px solid rgba(255,255,255,0.14)",
-                    background: item.shared ? "rgba(81, 189, 131, 0.14)" : "rgba(255,255,255,0.04)",
-                    color: item.shared ? "#34d399" : "var(--text-muted)",
+                      : "1px solid rgba(var(--c-tint), 0.14)",
+                    background: item.shared ? "rgba(81, 189, 131, 0.14)" : "rgba(var(--c-tint), 0.04)",
+                    color: item.shared ? "var(--c-ok-text)" : "var(--text-muted)",
                     fontSize: "0.74rem",
                     fontWeight: 700,
                     cursor: "pointer",
@@ -408,7 +433,7 @@ export function StockPage() {
                 alignItems: "center",
                 justifyContent: "space-between",
                 paddingTop: "12px",
-                borderTop: "1px solid rgba(255,255,255,0.07)",
+                borderTop: "1px solid rgba(var(--c-tint), 0.07)",
               }}
             >
               <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
@@ -469,7 +494,7 @@ export function StockPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <ScanLine size={20} color="#55B9EF" />
-                <h2 className="font-display" style={{ fontSize: "1.25rem", color: "#fff" }}>
+                <h2 className="font-display" style={{ fontSize: "1.25rem", color: "var(--c-strong)" }}>
                   {t.stock.scanModalTitle}
                 </h2>
               </div>
@@ -514,7 +539,7 @@ export function StockPage() {
                   }}
                 >
                   <Upload size={28} color="#55B9EF" style={{ marginBottom: "10px" }} />
-                  <div style={{ fontWeight: 600, color: "#fff", marginBottom: "6px" }}>
+                  <div style={{ fontWeight: 600, color: "var(--c-strong)", marginBottom: "6px" }}>
                     {t.stock.scanUploadTitle}
                   </div>
                   <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginBottom: "18px" }}>
@@ -531,9 +556,11 @@ export function StockPage() {
                       <span>Choose CSV / Excel</span>
                       <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
                     </label>
-                    <button type="button" onClick={startSimulatedScan} className="btn-primary">
-                      <span>{t.stock.useSample}</span>
-                    </button>
+                    {authMode === "demo" && (
+                      <button type="button" onClick={startSimulatedScan} className="btn-primary">
+                        <span>{t.stock.useSample}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -564,7 +591,7 @@ export function StockPage() {
                   }}
                 />
                 <ScanLine size={32} color="#55B9EF" style={{ marginBottom: "10px" }} />
-                <div className="font-display" style={{ fontSize: "1.1rem", color: "#fff" }}>
+                <div className="font-display" style={{ fontSize: "1.1rem", color: "var(--c-strong)" }}>
                   {t.stock.scanningTitle}
                 </div>
                 <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "6px 0 0" }}>
@@ -585,10 +612,10 @@ export function StockPage() {
                     style={{
                       padding: "14px",
                       borderRadius: "14px",
-                      background: row.doubtful ? "rgba(245, 158, 11, 0.1)" : "rgba(255,255,255,0.03)",
+                      background: row.doubtful ? "rgba(245, 158, 11, 0.1)" : "rgba(var(--c-tint), 0.03)",
                       border: row.doubtful
                         ? "1px solid rgba(245, 158, 11, 0.45)"
-                        : "1px solid rgba(255,255,255,0.08)",
+                        : "1px solid rgba(var(--c-tint), 0.08)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
@@ -613,15 +640,15 @@ export function StockPage() {
                               marginTop: "4px",
                               padding: "6px 8px",
                               borderRadius: "8px",
-                              background: "#0B1428",
+                              background: "var(--c-field)",
                               border: "1px solid var(--brand-accent)",
-                              color: "#fff",
+                              color: "var(--c-strong)",
                             }}
                           />
                         ) : (
                           <div
                             onClick={() => setEditingId(row.id)}
-                            style={{ fontWeight: 700, color: "#fff", marginTop: "3px", cursor: "pointer" }}
+                            style={{ fontWeight: 700, color: "var(--c-strong)", marginTop: "3px", cursor: "pointer" }}
                             title="Tap to edit manually"
                           >
                             {row.cleanedName} — {row.quantity} {row.unit}

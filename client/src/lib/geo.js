@@ -1,8 +1,8 @@
-import wardData from "../data/geo/bhosari-wards.json";
-import { DEMO_UNITS, MOCK_HOLDERS } from "../data/mockData";
+import wardData from "../data/geo/nagpur-areas.json";
+import { DEMO_UNITS } from "../data/mockData";
 
-/** Projection origin — centre of the Bhosari / MIDC cluster. */
-export const ORIGIN = { lat: 18.63, lng: 73.845 };
+/** Projection origin — centre of the Nagpur cluster map (Hingna MIDC and surroundings). */
+export const ORIGIN = { lat: 21.1, lng: 79.015 };
 /** World units per metre (1 unit = 10 m). */
 export const UNITS_PER_M = 0.1;
 
@@ -43,7 +43,7 @@ function ringCentroid(ring) {
 }
 
 /**
- * Zone colours from the Junction palette. Each PCMC administrative zone gets a
+ * Zone colours from the Junction palette. Each schematic zone gets a
  * hue family; wards inside a zone alternate between two tints so neighbours read apart.
  */
 export const ZONE_COLORS = {
@@ -66,7 +66,7 @@ export const MATCH_COLORS = {
 
 const zoneCounters = {};
 
-/** Real PCMC wards with projected rings, centroids and display colours. */
+/** Schematic areas with projected rings, centroids and display colours. */
 export const WARDS = wardData.wards.map((w) => {
   const projected = w.ring.map(([lng, lat]) => project(lng, lat));
   let centroid = ringCentroid(projected);
@@ -118,23 +118,25 @@ export const WORLD_BOUNDS = WARDS.reduce(
 );
 
 /**
- * Builds the list of network locations from the app's own data
- * (the signed-in unit, the other demo unit and the matched holders),
- * de-duplicating entries that share coordinates.
+ * Builds the list of network locations shown on the maps.
+ * Live: registered units from the API, decorated with the open request's matched holders.
+ * Offline demo: the sample units and sample holders.
  */
-export function buildNetworkUnits(user, waveState) {
+export function buildNetworkUnits({ user, waveState, holders = [], networkUnits = [], live = false }) {
   const list = [];
   const seen = new Map();
   const push = (u) => {
-    const key = `${u.lat.toFixed(4)},${u.lng.toFixed(4)}`;
+    if (u.lat == null || u.lng == null) return;
+    const [x, y] = project(u.lng, u.lat);
+    const ward = wardAt(x, y);
+    if (!ward && u.kind !== "self") return; // outside this cluster's map
+    const key = live ? u.id : `${u.lat.toFixed(4)},${u.lng.toFixed(4)}`;
     if (seen.has(key)) {
       const existing = seen.get(key);
-      existing.aliases.push(u.name);
+      if (u.name !== existing.name) existing.aliases.push(u.name);
       if (u.holder && !existing.holder) existing.holder = u.holder;
       return;
     }
-    const [x, y] = project(u.lng, u.lat);
-    const ward = wardAt(x, y);
     const entry = { ...u, x, y, ward, aliases: [] };
     seen.set(key, entry);
     list.push(entry);
@@ -154,21 +156,7 @@ export function buildNetworkUnits(user, waveState) {
     });
   }
 
-  Object.values(DEMO_UNITS).forEach((u) => {
-    if (self && u.id === self.id) return;
-    push({
-      id: u.id,
-      name: u.name,
-      kind: u.role === "dealer" ? "dealer" : "factory",
-      role: u.role,
-      lat: u.lat,
-      lng: u.lng,
-      address: u.address,
-      color: u.role === "dealer" ? MATCH_COLORS.dealer : MATCH_COLORS.Equivalent,
-    });
-  });
-
-  MOCK_HOLDERS.forEach((h) => {
+  holders.forEach((h) => {
     push({
       id: h.id,
       name: h.unitName,
@@ -180,6 +168,23 @@ export function buildNetworkUnits(user, waveState) {
       holder: h,
       waveStatus: waveState?.statuses?.[h.id] || null,
       color: h.isOpen ? MATCH_COLORS[h.matchType] || MATCH_COLORS.Equivalent : MATCH_COLORS.closed,
+    });
+  });
+
+  const others = live ? networkUnits : Object.values(DEMO_UNITS);
+  others.forEach((u) => {
+    if (self && u.id === self.id) return;
+    if (live && seen.has(u.id)) return;
+    const role = (u.role || u.unitType) === "dealer" ? "dealer" : "factory";
+    push({
+      id: u.id,
+      name: u.name || u.companyName,
+      kind: role,
+      role,
+      lat: u.lat,
+      lng: u.lng,
+      address: u.address,
+      color: role === "dealer" ? MATCH_COLORS.dealer : MATCH_COLORS.Equivalent,
     });
   });
 

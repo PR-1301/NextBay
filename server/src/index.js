@@ -13,6 +13,7 @@ import requestsRoutes from "./routes/requests.js";
 import stockRoutes from "./routes/stock.js";
 import { startLoanScheduler } from "./services/loanScheduler.js";
 import { startTelegramBot } from "./services/telegramBot.js";
+import { startWaveScheduler } from "./services/waveService.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -77,6 +78,7 @@ async function startServer() {
     console.log(`[server] SpareLink API listening on http://localhost:${env.port}`);
     startTelegramBot();
     startLoanScheduler();
+    startWaveScheduler();
   });
 }
 

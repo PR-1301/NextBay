@@ -2,7 +2,7 @@ import express from "express";
 import { pool, query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { emitUnitEvent } from "../services/eventBus.js";
-import { sendTelegramMessage } from "../services/telegramBot.js";
+import { escapeHtml, sendTelegramMessage } from "../services/telegramBot.js";
 
 const router = express.Router();
 router.use(requireAuth);
@@ -32,6 +32,8 @@ function formatLoanRow(row, currentUnitId) {
     daysLeft,
     dateIssued: row.created_at,
     settledAt: row.settled_at,
+    disputedAt: row.disputed_at || null,
+    disputeReason: row.dispute_reason || null,
   };
 }
 
@@ -114,9 +116,18 @@ router.post("/:id/return", async (req, res, next) => {
     }
 
     const loan = rows[0];
+    if (loan.lender_unit_id !== req.auth.unitId) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Only the unit that gave the part can confirm it was returned" });
+    }
     if (loan.status === "settled") {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Loan is already settled" });
+    }
+
+    if (loan.type !== "lend") {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "This part was sold. Settle it with a payment instead of a return." });
     }
 
     const onTime = !loan.due_date || new Date(loan.due_date).getTime() >= Date.now();
@@ -165,10 +176,10 @@ router.post("/:id/return", async (req, res, next) => {
   emitUnitEvent(outcome.loanRow.borrower_unit_id, "loan:updated", { loan: formatted });
   emitUnitEvent(outcome.loanRow.lender_unit_id, "loan:updated", { loan: formatted });
 
-  if (outcome.loanRow.lender_chat_id) {
+  if (outcome.loanRow.borrower_chat_id) {
     sendTelegramMessage(
-      outcome.loanRow.lender_chat_id,
-      `✅ <b>PART RETURNED</b>\n<b>${formatted.partName} × ${formatted.quantity}</b> returned by <b>${outcome.loanRow.borrower_company_name}</b>.`
+      outcome.loanRow.borrower_chat_id,
+      `✅ <b>RETURN CONFIRMED</b>\n<b>${escapeHtml(outcome.loanRow.lender_company_name)}</b> confirmed they received <b>${escapeHtml(formatted.partName)} × ${formatted.quantity}</b> back.`
     ).catch((err) => console.warn("[loans] Telegram return notify failed:", err.message));
   }
 
@@ -190,7 +201,7 @@ router.post("/:id/settle", async (req, res, next) => {
     const { rows } = await client.query(
       `SELECT l.*,
               lu.company_name AS lender_company_name, lu.name AS lender_name, lu.phone AS lender_phone, lu.telegram_chat_id AS lender_chat_id,
-              bu.company_name AS borrower_company_name, bu.name AS borrower_name, bu.phone AS borrower_phone
+              bu.company_name AS borrower_company_name, bu.name AS borrower_name, bu.phone AS borrower_phone, bu.telegram_chat_id AS borrower_chat_id
        FROM loans l
        JOIN units lu ON lu.id = l.lender_unit_id
        JOIN units bu ON bu.id = l.borrower_unit_id
@@ -205,6 +216,10 @@ router.post("/:id/settle", async (req, res, next) => {
     }
 
     const loan = rows[0];
+    if (loan.lender_unit_id !== req.auth.unitId) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Only the unit that gave the part can confirm it was paid for" });
+    }
     if (loan.status === "settled") {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Loan is already settled" });
@@ -254,10 +269,10 @@ router.post("/:id/settle", async (req, res, next) => {
   emitUnitEvent(outcome.loanRow.borrower_unit_id, "loan:updated", { loan: formatted });
   emitUnitEvent(outcome.loanRow.lender_unit_id, "loan:updated", { loan: formatted });
 
-  if (outcome.loanRow.lender_chat_id) {
+  if (outcome.loanRow.borrower_chat_id) {
     sendTelegramMessage(
-      outcome.loanRow.lender_chat_id,
-      `💸 <b>LOAN SETTLED</b>\n<b>${formatted.partName} × ${formatted.quantity}</b> settled by <b>${outcome.loanRow.borrower_company_name}</b> (₹${outcome.amountPaid.toLocaleString("en-IN")}).`
+      outcome.loanRow.borrower_chat_id,
+      `💸 <b>PAYMENT CONFIRMED</b>\n<b>${escapeHtml(outcome.loanRow.lender_company_name)}</b> confirmed payment for <b>${escapeHtml(formatted.partName)} × ${formatted.quantity}</b> (₹${outcome.amountPaid.toLocaleString("en-IN")}).`
     ).catch((err) => console.warn("[loans] Telegram settle notify failed:", err.message));
   }
 
@@ -266,6 +281,46 @@ router.post("/:id/settle", async (req, res, next) => {
     amountPaid: outcome.amountPaid,
     trustDelta: outcome.trustDelta,
   });
+});
+
+// POST /api/loans/:id/dispute — either party flags a problem with an open loan
+router.post("/:id/dispute", async (req, res, next) => {
+  try {
+    const reason = String(req.body?.reason || "").trim().slice(0, 500);
+    if (!reason) {
+      return res.status(400).json({ error: "Describe the problem to raise a dispute" });
+    }
+    const { rows } = await query(
+      `UPDATE loans l
+       SET disputed_at = NOW(), dispute_reason = $1
+       FROM units lu, units bu
+       WHERE l.id = $2 AND l.status <> 'settled'
+         AND (l.borrower_unit_id = $3 OR l.lender_unit_id = $3)
+         AND lu.id = l.lender_unit_id AND bu.id = l.borrower_unit_id
+       RETURNING l.*,
+         lu.company_name AS lender_company_name, lu.telegram_chat_id AS lender_chat_id,
+         bu.company_name AS borrower_company_name, bu.telegram_chat_id AS borrower_chat_id`,
+      [reason, req.params.id, req.auth.unitId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Open loan not found" });
+    }
+    const loan = rows[0];
+    const formatted = formatLoanRow(loan, req.auth.unitId);
+    emitUnitEvent(loan.borrower_unit_id, "loan:updated", { loanId: loan.id });
+    emitUnitEvent(loan.lender_unit_id, "loan:updated", { loanId: loan.id });
+
+    const otherChat = loan.lender_unit_id === req.auth.unitId ? loan.borrower_chat_id : loan.lender_chat_id;
+    if (otherChat) {
+      sendTelegramMessage(
+        otherChat,
+        `⚠️ <b>DISPUTE RAISED</b>\n<b>${escapeHtml(formatted.partName)} × ${formatted.quantity}</b>\n${escapeHtml(reason)}`
+      ).catch((err) => console.warn("[loans] Telegram dispute notify failed:", err.message));
+    }
+    return res.json({ loan: formatted });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 export default router;

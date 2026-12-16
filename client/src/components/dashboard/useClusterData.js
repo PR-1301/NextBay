@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useApp } from "../../context/useApp";
-import { MOCK_HOLDERS } from "../../data/mockData";
 import { fmt, minutesAgo } from "../../lib/format";
 import { useNow } from "../../hooks/useNow";
 import { useCity } from "../city/cityContext";
@@ -14,7 +13,7 @@ const NO_UNITS = [];
 export function useClusterData() {
   const app = useApp();
   const city = useCity();
-  const { t, user, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats } = app;
+  const { t, user, holders, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats } = app;
   const d = t.dash;
   const units = city?.units || NO_UNITS;
   const now = useNow();
@@ -24,7 +23,7 @@ export function useClusterData() {
 
     // ---------------- alerts / notifications
     const alerts = [];
-    if (!isFactory) {
+    {
       incomingAlerts
         .filter((a) => a.status === "pending")
         .forEach((a) =>
@@ -51,7 +50,7 @@ export function useClusterData() {
       alerts.push({
         id: "handover",
         tone: "info",
-        title: fmt(d.ops.handover, { code: activeHandover.pickupCode, part: activeHandover.partName }),
+        title: fmt(d.ops.handover, { code: activeHandover.pickupCode || "••••", part: activeHandover.partName }),
         meta: activeHandover.holder.unitName,
         to: "/app/handover",
       });
@@ -125,7 +124,7 @@ export function useClusterData() {
     // ---------------- KPIs
     const sharedItems = stock.filter((s) => s.shared).length;
     const wardsCovered = new Set(units.map((u) => u.ward?.id).filter(Boolean)).size;
-    const openHolders = MOCK_HOLDERS.filter((h) => h.isOpen).length;
+    const openHolders = holders.filter((h) => h.isOpen).length;
     const openLoans = loans.filter((l) => l.status !== "Settled");
     const exposure = openLoans.reduce((s, l) => s + (l.agreedPrice || 0) * (l.quantity || 1), 0);
     const pendingRequests = incomingAlerts.filter((a) => a.status === "pending").length;
@@ -143,7 +142,7 @@ export function useClusterData() {
         unitsOnMap: units.length,
         wardsCovered,
         openHolders,
-        totalHolders: MOCK_HOLDERS.length,
+        totalHolders: holders.length,
         openLoans: openLoans.length,
         exposure,
         pendingRequests,
@@ -151,5 +150,5 @@ export function useClusterData() {
         lent: loans.filter((l) => l.direction === "lent").length,
       },
     };
-  }, [user, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats, units, d, now]);
+  }, [user, holders, stock, loans, incomingAlerts, activeRequest, waveState, activeHandover, clusterStats, units, d, now]);
 }
