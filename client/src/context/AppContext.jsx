@@ -217,7 +217,7 @@ const DEMO_STATS = { breakdownsSolved: 47, medianDowntimeMin: 18, clusterFillRat
 export function AppProvider({ children }) {
   const [lang, setLang] = useState(() => {
     try {
-      return localStorage.getItem("sparelink-lang") === "hi" ? "hi" : "en";
+      return localStorage.getItem("nextbay-lang") === "hi" ? "hi" : "en";
     } catch {
       return "en";
     }
@@ -225,14 +225,14 @@ export function AppProvider({ children }) {
   useEffect(() => {
     document.documentElement.lang = lang;
     try {
-      localStorage.setItem("sparelink-lang", lang);
+      localStorage.setItem("nextbay-lang", lang);
     } catch {
       /* storage unavailable */
     }
   }, [lang]);
   const [theme, setTheme] = useState(() => {
     try {
-      const saved = localStorage.getItem("junction-theme") || localStorage.getItem("sparelink-site-theme");
+      const saved = localStorage.getItem("junction-theme") || localStorage.getItem("nextbay-site-theme");
       if (saved === "light" || saved === "dark") return saved;
     } catch {
       /* storage unavailable */
@@ -646,12 +646,12 @@ export function AppProvider({ children }) {
     if (isLive) await sync();
   };
 
-  const markLineRunning = async (solvedWithSpareLink = true) => {
+  const markLineRunning = async (solvedWithNextBay = true) => {
     if (!activeHandover) return;
     const current = activeHandover;
 
     if (isLive) {
-      const res = await api.completeHandover(current.id, solvedWithSpareLink);
+      const res = await api.completeHandover(current.id, solvedWithNextBay);
       // Keep this handover selected so its downtime summary stays on screen.
       setSelectedHandoverId(current.id);
       patchLocalHandover(current.id, {

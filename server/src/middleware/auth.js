@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 
 export const VALID_UNIT_TYPES = ["factory", "dealer", "repair_shop"];
-export const AUTH_COOKIE_NAME = "sparelink_session";
+export const AUTH_COOKIE_NAME = "nextbay_session";
 
 const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 

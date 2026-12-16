@@ -143,7 +143,7 @@ export async function sendOfferAcceptedToHolder({
     `<b>Requester:</b> ${escapeHtml(requesterUnit.company_name || requesterUnit.name)}`,
     requesterUnit.phone ? `<b>Phone:</b> ${escapeHtml(requesterUnit.phone)}` : null,
     ``,
-    `When the runner arrives, ask for their <b>4-digit pickup code</b> and verify it in SpareLink or send:`,
+    `When the runner arrives, ask for their <b>4-digit pickup code</b> and verify it in NextBay or send:`,
     `<code>/verify &lt;4-digit-code&gt;</code>`,
     `<b>Handover ID:</b> <code>${handoverId}</code>`,
   ]
@@ -163,7 +163,7 @@ export async function sendHandoverVerifiedNotification({
   if (!env.telegramBotToken || !chatId) return null;
 
   const text = isRequester
-    ? `✅ <b>HANDOVER VERIFIED</b>\n<b>${escapeHtml(partName)} × ${quantity}</b> picked up from <b>${escapeHtml(otherUnitName)}</b>.\nOnce fitted, tap <b>Line Running</b> in SpareLink to log downtime saved.`
+    ? `✅ <b>HANDOVER VERIFIED</b>\n<b>${escapeHtml(partName)} × ${quantity}</b> picked up from <b>${escapeHtml(otherUnitName)}</b>.\nOnce fitted, tap <b>Line Running</b> in NextBay to log downtime saved.`
     : `✅ <b>HANDOVER VERIFIED</b>\n<b>${escapeHtml(partName)} × ${quantity}</b> handed over to <b>${escapeHtml(otherUnitName)}</b>.`;
 
   return sendTelegramMessage(chatId, text);
@@ -209,7 +209,7 @@ export async function sendLoanReminderToBorrower({
     `<b>Part:</b> ${escapeHtml(partName)}`,
     `<b>From:</b> ${escapeHtml(lenderName)}`,
     `<b>Status:</b> ${timing}`,
-    `Please mark it returned or settle payment in SpareLink Loans.`,
+    `Please mark it returned or settle payment in NextBay Loans.`,
   ].join("\n");
 
   return sendTelegramMessage(chatId, text);
@@ -219,7 +219,7 @@ async function linkChatWithToken(chatId, token) {
   const invalid = () =>
     sendTelegramMessage(
       chatId,
-      `❌ This link is invalid or has expired. Open SpareLink, tap the Telegram icon and use the fresh link shown there.`
+      `❌ This link is invalid or has expired. Open NextBay, tap the Telegram icon and use the fresh link shown there.`
     );
 
   const parsed = parseLinkToken(token);
@@ -286,7 +286,7 @@ async function handleMessage(msg) {
       [String(chatId)]
     );
     if (unitRows.length === 0) {
-      return sendTelegramMessage(chatId, `Link your unit first: open SpareLink and tap the Telegram icon.`);
+      return sendTelegramMessage(chatId, `Link your unit first: open NextBay and tap the Telegram icon.`);
     }
     const unit = unitRows[0];
     const { rows: alerts } = await query(
@@ -314,7 +314,7 @@ async function handleMessage(msg) {
       [String(chatId)]
     );
     if (unitRows.length === 0) {
-      return sendTelegramMessage(chatId, `Link your unit first: open SpareLink and tap the Telegram icon.`);
+      return sendTelegramMessage(chatId, `Link your unit first: open NextBay and tap the Telegram icon.`);
     }
     const unit = unitRows[0];
     const { rows: reqs } = await query(
@@ -354,7 +354,7 @@ async function handleMessage(msg) {
 
   return sendTelegramMessage(
     chatId,
-    `👋 Welcome to <b>SpareLink Bot</b>!\nYour Chat ID is <code>${chatId}</code>.\n\nTo receive urgent part alerts &amp; 4-digit pickup codes, open SpareLink and tap the Telegram icon to get your one-time link.`
+    `👋 Welcome to <b>NextBay Bot</b>!\nYour Chat ID is <code>${chatId}</code>.\n\nTo receive urgent part alerts &amp; 4-digit pickup codes, open NextBay and tap the Telegram icon to get your one-time link.`
   );
 }
 

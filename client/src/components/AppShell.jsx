@@ -313,7 +313,7 @@ function useIsDesktop() {
 function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      const saved = localStorage.getItem("sparelink-sidebar");
+      const saved = localStorage.getItem("nextbay-sidebar");
       if (saved) return saved === "collapsed";
     } catch {
       /* storage unavailable */
@@ -323,7 +323,7 @@ function useSidebarCollapsed() {
   const toggle = () =>
     setCollapsed((v) => {
       try {
-        localStorage.setItem("sparelink-sidebar", v ? "open" : "collapsed");
+        localStorage.setItem("nextbay-sidebar", v ? "open" : "collapsed");
       } catch {
         /* storage unavailable */
       }
@@ -343,10 +343,10 @@ function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
   return (
     <aside className="sidebar">
       <div className="sidebar__head">
-        <button type="button" className="sidebar__brand" onClick={() => navigate("/app/overview")} aria-label="SpareLink — overview">
+        <button type="button" className="sidebar__brand" onClick={() => navigate("/app/overview")} aria-label="NextBay — overview">
           <BrandLogo size={38} />
           <span className="sidebar__wordmark">
-            SpareLink
+            NextBay
             <small title={user.unit.name}>{user.unit.name}</small>
           </span>
         </button>
@@ -462,10 +462,10 @@ function ShellInner() {
         <Sidebar navItems={navItems} collapsed={collapsed} onToggle={toggleCollapsed} onSwitchRole={handleRoleSwitch} />
       ) : (
       <header className="topnav" role="banner">
-        <button type="button" className="topnav__brand" onClick={() => navigate("/app/overview")} aria-label="SpareLink — overview">
+        <button type="button" className="topnav__brand" onClick={() => navigate("/app/overview")} aria-label="NextBay — overview">
           <BrandLogo size={34} />
           <span className="topnav__wordmark">
-            SpareLink
+            NextBay
             <small>{user.unit.name}</small>
           </span>
         </button>

@@ -6,10 +6,10 @@ import { BrandLogo } from "../components/BrandLogo";
 export function Brand({ onClick, compact = false }) {
   const { t } = useApp();
   return (
-    <button type="button" className="sx-brand" onClick={onClick} aria-label="SpareLink">
+    <button type="button" className="sx-brand" onClick={onClick} aria-label="NextBay">
       <BrandLogo size={compact ? 32 : 36} />
       <span>
-        SpareLink
+        NextBay
         <small>{t.brandTagline}</small>
       </span>
     </button>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -52,46 +52,31 @@ function SectionHead({ eyebrow, title, sub, align = "left" }) {
   );
 }
 
-/** A small terminal that replays one request: part typed, wave sent, pickup code issued. */
-function DispatchConsole({ parts, s }) {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setI((v) => (v + 1) % parts.length), 4600);
-    return () => clearInterval(id);
-  }, [parts.length]);
-  const part = parts[i];
+/** Section links with a highlight that slides to the active one. */
+function NavLinks({ active, onSelect, labels }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    const place = () => {
+      const on = nav.querySelector(".is-on");
+      if (!on) return;
+      nav.style.setProperty("--ind-x", `${on.offsetLeft}px`);
+      nav.style.setProperty("--ind-w", `${on.offsetWidth}px`);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    nav.querySelectorAll("button").forEach((b) => ro.observe(b));
+    return () => ro.disconnect();
+  }, [active, labels]);
   return (
-    <div className="sx-console">
-      <div className="sx-console__bar" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <span className="mono">sparelink · dispatch</span>
-        <span className="sx-console__demo mono">{s.simNote}</span>
-      </div>
-      <p className="sr-only">
-        {s.consolePrompt} {part}. {s.consoleWave}. {s.consoleYes}.
-      </p>
-      <ol key={i} className="sx-console__body mono" aria-hidden="true">
-        <li className="sx-console__row sx-console__row--cmd" style={{ "--n": part.length + s.consolePrompt.length + 1 }}>
-          <b>$</b>
-          <span className="sx-console__type">
-            {s.consolePrompt} <em>{part}</em>
-          </span>
-        </li>
-        <li className="sx-console__row" style={{ "--t": "1.3s" }}>
-          <b className="is-wave">→</b> {s.consoleWave}
-          <span className="sx-console__dots">
-            <i />
-            <i />
-            <i />
-          </span>
-        </li>
-        <li className="sx-console__row" style={{ "--t": "2.5s" }}>
-          <b className="is-ok">✓</b> {s.consoleYes}
-        </li>
-      </ol>
-    </div>
+    <nav ref={ref} className="sx-nav__links" aria-label="Sections">
+      <i className="sx-nav__ind" aria-hidden="true" />
+      {SECTIONS.map((id) => (
+        <button key={id} type="button" className={active === id ? "is-on" : ""} onClick={() => onSelect(id)}>
+          {labels[id]}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -215,25 +200,19 @@ export function LandingPage() {
       <div className="sx-backdrop" aria-hidden="true" />
 
       {/* ------------------------------------------------ nav */}
-      <header className="sx-nav">
+      <header className={`sx-nav ${progress > 0.004 ? "is-scrolled" : ""}`}>
         <Brand onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
-        <nav className="sx-nav__links" aria-label="Sections">
-          {SECTIONS.map((id) => (
-            <button key={id} type="button" className={activeSection === id ? "is-on" : ""} onClick={() => scrollTo(id)}>
-              {t.nav[id]}
-            </button>
-          ))}
-        </nav>
+        <NavLinks active={activeSection} onSelect={scrollTo} labels={t.nav} />
         <div className="sx-nav__actions">
           <LangToggle />
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <button type="button" className="sx-btn sx-btn--ghost sx-hide-sm" onClick={() => go("/login")}>
+          <button type="button" className="sx-btn sx-nav__login sx-hide-sm" onClick={() => go("/login")}>
             {t.nav.login}
           </button>
           <button type="button" className="sx-btn sx-btn--primary sx-hide-sm" onClick={() => go("/signup")}>
             {t.nav.signup} <ArrowRight size={16} />
           </button>
-          <button type="button" className="sx-chip-btn sx-show-sm" onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen} aria-label={menuOpen ? s.close : s.menu}>
+          <button type="button" className="sx-chip-btn sx-nav__burger" onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen} aria-label={menuOpen ? s.close : s.menu}>
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
@@ -271,7 +250,6 @@ export function LandingPage() {
                 {s.heroTitleB}
               </em>
             </h1>
-            <DispatchConsole parts={s.rotator} s={s} />
             <p className="sx-lede sx-lede--hero">{t.hero.subtitle}</p>
             <div className="sx-ctas">
               <button type="button" className="sx-btn sx-btn--primary sx-btn--lg" onClick={() => go("/signup")}>
@@ -586,7 +564,7 @@ export function LandingPage() {
               <MapPin size={14} /> {t.footer.location}
             </p>
             <p>
-              <Mail size={14} /> desk@sparelink.in
+              <Mail size={14} /> desk@nextbay.in
             </p>
           </div>
           <div className="sx-footer__ready">

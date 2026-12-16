@@ -3,15 +3,15 @@ const API_BASE = import.meta.env?.DEV ? "" : (import.meta.env?.VITE_API_URL || "
 
 export function clearLegacyAuthTokens() {
   try {
-    localStorage.removeItem("sparelink-token");
-    localStorage.removeItem("sparelink_token");
+    localStorage.removeItem("nextbay-token");
+    localStorage.removeItem("nextbay_token");
   } catch {
     /* storage unavailable */
   }
 }
 
 function unreachable() {
-  const err = new Error("Cannot reach SpareLink backend server. Please make sure the server is running.");
+  const err = new Error("Cannot reach NextBay backend server. Please make sure the server is running.");
   err.network = true;
   return err;
 }

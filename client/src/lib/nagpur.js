@@ -1,5 +1,5 @@
 /**
- * Nagpur geography for SpareLink.
+ * Nagpur geography for NextBay.
  *
  * REAL: cluster names/locations (sources below) and — rendered at runtime from
  * OpenStreetMap vector tiles — roads, buildings, industrial land-use and place names.

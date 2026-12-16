@@ -5,7 +5,7 @@ import { prefersReducedMotion } from "./useSiteTheme";
  * underneath, then the blades sweep away. The overlay lives on <body>, so it
  * survives the route change.
  */
-export function shutterNavigate(navigate, to, label = "SpareLink") {
+export function shutterNavigate(navigate, to, label = "NextBay") {
   if (prefersReducedMotion() || document.querySelector(".sl-shutter")) {
     navigate(to);
     return;

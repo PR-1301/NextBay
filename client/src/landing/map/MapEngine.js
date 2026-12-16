@@ -1,5 +1,5 @@
 /**
- * MapEngine — imperative MapLibre wrapper for the SpareLink Nagpur workspace.
+ * MapEngine — imperative MapLibre wrapper for the NextBay Nagpur workspace.
  *
  * Kept outside React so the map instance is created once and React state changes
  * only call small setters (setUnits, setSelection, setLayer…).

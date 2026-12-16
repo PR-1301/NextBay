@@ -319,7 +319,7 @@ export function buildStyle({ theme = "night", imagery = "street" } = {}) {
 
   return {
     version: 8,
-    name: `sparelink-${theme}-${imagery}`,
+    name: `nextbay-${theme}-${imagery}`,
     glyphs: GLYPHS_URL,
     sources,
     layers: [
@@ -345,7 +345,7 @@ export function buildOfflineStyle({ theme = "night" } = {}) {
   const p = PALETTES[theme] || PALETTES.night;
   return {
     version: 8,
-    name: "sparelink-offline",
+    name: "nextbay-offline",
     sources: {},
     layers: [{ id: "bm-background", type: "background", paint: { "background-color": p.background } }],
   };

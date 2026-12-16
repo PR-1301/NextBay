@@ -1,4 +1,4 @@
-# SpareLink — Frontend to Backend API Connections
+# NextBay — Frontend to Backend API Connections
 
 All frontend API calls go through the centralized HTTP/SSE client in [client/src/lib/api.js](file:///run/media/pr/New%20Volume/junction-/client/src/lib/api.js) (using `VITE_API_URL` and `credentials: "include"` for HttpOnly cookie auth), and are consumed by [client/src/context/AppContext.jsx](file:///run/media/pr/New%20Volume/junction-/client/src/context/AppContext.jsx) and [client/src/pages/StockPage.jsx](file:///run/media/pr/New%20Volume/junction-/client/src/pages/StockPage.jsx).
 

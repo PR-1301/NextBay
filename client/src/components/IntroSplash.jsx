@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { BrandLogo } from "./BrandLogo";
+import { useApp } from "../context/useApp";
 
 export function IntroSplash() {
   const [fading, setFading] = useState(false);
   const [done, setDone] = useState(false);
+  const dark = useApp().theme === "dark";
 
   useEffect(() => {
     const fadeTimer = setTimeout(() => setFading(true), 1050);
@@ -23,7 +25,7 @@ export function IntroSplash() {
         position: "fixed",
         inset: 0,
         zIndex: 9999,
-        background: "#0B1428",
+        background: dark ? "#0B1428" : "#F6F3EC",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -40,15 +42,15 @@ export function IntroSplash() {
           className="spin-precision"
           style={{
             position: "absolute",
-            width: "84px",
-            height: "84px",
+            width: "160px",
+            height: "160px",
             borderRadius: "9999px",
             border: "1.5px solid transparent",
             borderTopColor: "#55B9EF",
             borderRightColor: "rgba(242, 140, 40, 0.65)",
           }}
         />
-        <BrandLogo size={58} />
+        <BrandLogo size={132} full />
       </div>
 
       <div style={{ textAlign: "center" }}>
@@ -58,17 +60,17 @@ export function IntroSplash() {
             fontSize: "1.35rem",
             fontWeight: 700,
             letterSpacing: "0.14em",
-            color: "#ffffff",
+            color: dark ? "#ffffff" : "#0B1428",
           }}
         >
-          SPARELINK
+          NEXTBAY
         </div>
         <div
           style={{
             fontSize: "0.66rem",
             letterSpacing: "0.22em",
             textTransform: "uppercase",
-            color: "var(--brand-accent)",
+            color: dark ? "var(--brand-accent)" : "#B45309",
             marginTop: "4px",
           }}
         >
@@ -81,7 +83,7 @@ export function IntroSplash() {
           width: "160px",
           height: "3px",
           borderRadius: "9999px",
-          background: "rgba(255, 255, 255, 0.08)",
+          background: dark ? "rgba(255, 255, 255, 0.08)" : "rgba(11, 20, 40, 0.08)",
           overflow: "hidden",
         }}
       >

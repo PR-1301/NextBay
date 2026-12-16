@@ -1,19 +1,19 @@
 <img src="./assets/header-j2027.png" alt="Junction 2027 — Official Hackathon of Advantage Vidarbha 2027" width="100%" />
 
-# SpareLink | Junction 2027 — Official Hackathon of Advantage Vidarbha 2027
+# NextBay | Junction 2027 — Official Hackathon of Advantage Vidarbha 2027
 
-**SpareLink** turns paper stock registers and spreadsheets into a shared nearby inventory for industrial clusters (Nagpur MIDC Hingna & MIHAN, and Bhosari MIDC), ranks the best local holders when a production line stops, dispatches urgent alert waves, and tracks code-verified handover, downtime saved, and loan returns.
+**NextBay** turns paper stock registers and spreadsheets into a shared nearby inventory for industrial clusters (Nagpur MIDC Hingna & MIHAN, and Bhosari MIDC), ranks the best local holders when a production line stops, dispatches urgent alert waves, and tracks code-verified handover, downtime saved, and loan returns.
 
 ---
 
 ## Current Project Status
 
-The full-stack application is implemented and wired end-to-end between the React frontend (`client/`), Express 5 API (`server/`), Neon Postgres database, Groq AI services, and Telegram Bot (`@sparelink_bot`):
+The full-stack application is implemented and wired end-to-end between the React frontend (`client/`), Express 5 API (`server/`), Neon Postgres database, Groq AI services, and Telegram Bot:
 
 - **Auth & Sessions:** HttpOnly cookie + JWT authentication (`/api/auth/*`) with unit signup, login, demo quick-switch, and rate limiting/security headers (`middleware/security.js`). Every unit can both request and supply parts.
 - **Messy-Data Stock Ingestion:** Inventory CRUD and sharing controls (`/api/stock/*`), **Groq Vision OCR** (`POST /api/stock/scan`) for paper register photos, and deterministic `.csv`/`.xlsx` parsing + **Groq Text** normalization (`POST /api/stock/import`) with regex/alias fallback.
 - **3-Tier Matching & Wave Dispatch:** Own-stock pre-check plus **Exact / Equivalent / Substitute** classification (including bearing variant handling) and weighted ranking (`services/matcher.js`), with Wave 1 → Wave 2 auto-escalation (`services/waveService.js`) and live SSE streaming (`GET /api/events`).
-- **Telegram Bot (`@sparelink_bot`):** Deep-link (`/start <unitId>`) and `/link <unitId>` binding, urgent wave alerts with one-tap inline responses (`Yes` / `Partial` / `No`), pickup code delivery, `/verify`, `/alerts`, and `/status`.
+- **Telegram Bot:** Deep-link (`/start <unitId>`) and `/link <unitId>` binding, urgent wave alerts with one-tap inline responses (`Yes` / `Partial` / `No`), pickup code delivery, `/verify`, `/alerts`, and `/status`.
 - **Code-Verified Handover, Loans & Metrics:** 4-digit pickup-code generation & verification (`POST /api/handovers/:id/verify`), line-running downtime & cost-saved calculation (`POST /api/handovers/:id/complete`), loan/settlement/dispute tracking (`/api/loans/*`) with a scheduled due-soon/overdue checker (`services/loanScheduler.js`), and cluster KPI aggregation (`GET /api/metrics/cluster`).
 - **Frontend UI & Maps:** Interactive 3D Three.js cluster view (`CityEngine.js`), MapLibre GL Nagpur network map (`NagpurNetworkMap.jsx`), Leaflet maps, and live API/SSE wiring (`client/src/lib/api.js`, `AppContext.jsx`) with Vite `/api` proxy support.
 
@@ -26,7 +26,7 @@ The full-stack application is implemented and wired end-to-end between the React
 - **AI & Messaging:**
   - **Groq Vision API** (`qwen/qwen3.8-27b`) for paper stock register OCR.
   - **Groq Text API** (`openai/gpt-oss-120b`) + deterministic regex/alias normalizer (`partNormalizer.js`) for messy spreadsheet part descriptions.
-  - **Telegram Bot API** (`@sparelink_bot`) for targeted wave alerts, inline responses, pickup codes, and loan reminders.
+  - **Telegram Bot API** for targeted wave alerts, inline responses, pickup codes, and loan reminders.
 
 ---
 

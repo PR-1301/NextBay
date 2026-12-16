@@ -75,7 +75,7 @@ async function startServer() {
   }
 
   app.listen(env.port, () => {
-    console.log(`[server] SpareLink API listening on http://localhost:${env.port}`);
+    console.log(`[server] NextBay API listening on http://localhost:${env.port}`);
     startTelegramBot();
     startLoanScheduler();
     startWaveScheduler();

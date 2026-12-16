@@ -1,4 +1,4 @@
--- SpareLink Phase 1 Core Schema (Neon Postgres)
+-- NextBay Phase 1 Core Schema (Neon Postgres)
 
 CREATE TABLE IF NOT EXISTS units (
   id TEXT PRIMARY KEY,

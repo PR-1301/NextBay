@@ -1,5 +1,5 @@
 /* =====================================================================
-   SpareLink public site (landing, login, signup) — light & dark themes.
+   NextBay public site (landing, login, signup) — light & dark themes.
    Everything is scoped under .sx / .sx-auth so the dashboard is untouched.
    ===================================================================== */
 
@@ -2343,119 +2343,28 @@
   color: var(--s-accent-ink);
   background: linear-gradient(transparent 62%, color-mix(in srgb, var(--s-accent) 22%, transparent) 62%);
 }
-.sx-console {
-  max-width: 480px;
-  margin: 0 0 20px;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #0b1222;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  box-shadow: var(--s-shadow);
-  color: #cbd5e1;
-}
-.sx-console__bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  background: #111a2e;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-  font-size: 0.62rem;
-  color: #94a3b8;
-}
-.sx-console__bar > i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #334155;
-}
-.sx-console__bar > i:first-child {
-  background: #ef4444;
-}
-.sx-console__bar > i:nth-child(2) {
-  background: #f59e0b;
-}
-.sx-console__bar > i:nth-child(3) {
-  background: #22c55e;
-}
-.sx-console__bar .mono:first-of-type {
-  margin-left: 6px;
-}
-.sx-console__demo {
-  margin-left: auto;
-  color: #fbbf24;
-}
-.sx-console__body {
-  list-style: none;
-  margin: 0;
-  padding: 12px 14px 14px;
-  display: grid;
-  gap: 6px;
-  min-height: 92px;
-  font-size: 0.78rem;
-}
-.sx-console__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  opacity: 0;
-  animation: sx-crow 0.4s var(--s-ease) forwards;
-  animation-delay: var(--t, 0s);
-}
-.sx-console__row b {
-  width: 12px;
-  color: #64748b;
-  font-weight: 600;
-}
-.sx-console__row b.is-wave {
-  color: #38bdf8;
-}
-.sx-console__row b.is-ok {
-  color: #22c55e;
-}
-.sx-console__row--cmd {
-  opacity: 1;
-  animation: none;
-  color: #f8fafc;
-}
-.sx-console__type {
-  display: inline-block;
-  clip-path: inset(0 100% 0 0);
-  animation: sx-type 1s steps(var(--n, 20)) 0.15s forwards;
-}
-.sx-console__type::after {
-  content: "";
-}
-.sx-console__row--cmd::after {
-  content: "";
-  width: 7px;
-  height: 14px;
-  background: #fbbf24;
-  animation: sx-caret 0.9s steps(2) infinite;
-}
-.sx-console__type em {
-  font-style: normal;
-  color: #fbbf24;
-}
-.sx-console__dots {
-  display: inline-flex;
-  gap: 3px;
-}
-.sx-console__dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #38bdf8;
-  animation: sx-blink 1s infinite;
-}
-.sx-console__dots i:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.sx-console__dots i:nth-child(3) {
-  animation-delay: 0.4s;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @keyframes sx-type {
   to {
     clip-path: inset(0 0 0 0);
@@ -2476,9 +2385,7 @@
     transform: none;
   }
 }
-[data-site-theme="light"] .sx-console {
-  border-color: rgba(15, 30, 70, 0.2);
-}
+
 
 /* ---------------------------------------------------------------- smaller type across the site */
 .sx .sx-lede {
@@ -2556,7 +2463,7 @@
   pointer-events: all;
 }
 .sl-shutter__blade {
-  background: #080f20;
+  background: #f6f3ec;
   transform: scaleY(0);
   transform-origin: 50% 0%;
   transition: transform 0.52s cubic-bezier(0.76, 0, 0.24, 1);
@@ -2586,7 +2493,7 @@
   transform: translate(-50%, -50%) scale(0.9);
   font: 700 clamp(1.6rem, 4vw, 2.6rem) / 1 "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif;
   letter-spacing: -0.02em;
-  color: #f8fafc;
+  color: #0b1428;
   opacity: 0;
   transition: opacity 0.3s 0.25s, transform 0.5s 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -2611,6 +2518,13 @@
 .sl-shutter.is-out .sl-shutter__mark {
   opacity: 0;
   transition: opacity 0.2s;
+}
+
+:root[data-theme="dark"] .sl-shutter__blade {
+  background: #080f20;
+}
+:root[data-theme="dark"] .sl-shutter__mark {
+  color: #f8fafc;
 }
 
 /* View Transitions: theme iris reveal (the clip-path animation is run from JS) */
@@ -2649,4 +2563,116 @@
 }
 .sx-h1x .sx-line {
   text-wrap: balance;
+}
+
+/* ---------------------------------------------------------------- floating landing navbar */
+.sx-nav {
+  top: 12px;
+  width: min(1240px, calc(100% - 24px));
+  margin: 12px auto 0;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--s-border);
+  border-bottom: 1px solid var(--s-border);
+  background: color-mix(in srgb, var(--s-bg) 62%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: 0 10px 30px -22px rgba(11, 20, 40, 0.35);
+  transition: background-color 0.35s var(--s-ease), box-shadow 0.35s var(--s-ease);
+  animation: sxNavIn 0.7s var(--s-ease) backwards;
+}
+.sx-nav.is-scrolled {
+  background: color-mix(in srgb, var(--s-bg) 88%, transparent);
+  box-shadow: 0 16px 36px -20px rgba(11, 20, 40, 0.45);
+}
+@keyframes sxNavIn {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+}
+.sx-nav .sx-brand small {
+  display: none;
+}
+.sx-nav__links {
+  position: relative;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+}
+.sx-nav__ind {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--ind-w, 0);
+  transform: translateX(var(--ind-x, 0));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--s-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--s-accent) 32%, transparent);
+  transition: transform 0.5s var(--s-ease), width 0.5s var(--s-ease);
+  pointer-events: none;
+}
+.sx-nav__links button {
+  position: relative;
+  padding: 10px 15px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sx-nav__links button.is-on {
+  background: none;
+  box-shadow: none;
+}
+.sx-nav__actions {
+  gap: 8px;
+}
+.sx-nav .sx-btn {
+  border-radius: 999px;
+}
+.sx-nav__login {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--s-text);
+}
+.sx-nav__login:hover {
+  background: var(--s-surface-2);
+}
+.sx-nav__burger {
+  display: none !important;
+}
+.sx-sheet {
+  inset: 80px 12px auto 12px;
+  border-radius: 24px;
+}
+@media (max-width: 1220px) {
+  .sx-nav__links {
+    display: none;
+  }
+  .sx-nav__actions,
+  .sx-nav__links + .sx-nav__actions {
+    margin-left: auto !important;
+  }
+  .sx-nav__burger {
+    display: inline-flex !important;
+  }
+}
+@media (max-width: 420px) {
+  .sx-nav {
+    padding-left: 10px;
+    gap: 6px;
+  }
+  .sx-nav .sx-brand > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx-nav,
+  .sx-nav__ind {
+    animation: none;
+    transition: none;
+  }
 }

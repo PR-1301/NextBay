@@ -1,5 +1,5 @@
 /**
- * CityEngine — imperative three.js scene for the Junction / SpareLink city view.
+ * CityEngine — imperative three.js scene for the Junction / NextBay city view.
  *
  * Geography: ward plates and boundaries are schematic areas of the Nagpur cluster
  * (DataMeet). Unit beacons sit at the coordinates stored in the app's data.

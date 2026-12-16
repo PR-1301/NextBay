@@ -1,4 +1,4 @@
-# SpareLink — Project Progress & Remaining Work
+# NextBay — Project Progress & Remaining Work
 
 > Last updated: 2026-12-14  
 > Reference plan: [server/plan.md](file:///run/media/pr/New%20Volume/junction-/server/plan.md)
@@ -31,7 +31,7 @@
 - **Matching & Real-Time Events:**
   - Created [matcher.js](file:///run/media/pr/New%20Volume/junction-/server/src/services/matcher.js): checks own stock first, classifies nearby shared stock into **Tier 1 (Exact)**, **Tier 2 (Equivalent)**, and **Tier 3 (Substitute)**, and ranks holders by tier, Haversine distance/ETA, trust score, and stock freshness.
   - Created [eventBus.js](file:///run/media/pr/New%20Volume/junction-/server/src/services/eventBus.js) and [events.js](file:///run/media/pr/New%20Volume/junction-/server/src/routes/events.js) (`GET /api/events` SSE stream).
-- **Telegram Bot (`@sparelink_bot`):**
+- **Telegram Bot:**
   - Created [telegramBot.js](file:///run/media/pr/New%20Volume/junction-/server/src/services/telegramBot.js): long-polling bot supporting deep-link (`/start <unitId>`) and `/link <unitId>` binding, `/alerts`, `/status`, and inline keyboard one-tap responses (`✅ Yes`, `⚠️ Partial`, `❌ No`).
 - **Requests & Alerts API:**
   - Created [requests.js](file:///run/media/pr/New%20Volume/junction-/server/src/routes/requests.js): `POST /api/requests`, `GET /api/requests`, `GET /api/requests/:id`, and `POST /api/requests/:id/waves` (with 5-minute Wave 1 → Wave 2 auto-escalation).
