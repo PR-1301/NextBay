@@ -448,8 +448,11 @@ export function AppProvider({ children }) {
     return clientUser;
   };
 
-  const login = async ({ username, password, rememberMe = true }) =>
-    enterLive(await api.login({ username, password, rememberMe }));
+  const login = async ({ username, password, rememberMe = true }) => {
+    const session = await api.login({ username, password, rememberMe });
+    sessionStorage.setItem("nextbay-just-logged-in", "1");
+    return enterLive(session);
+  };
 
   const signup = async (payload) => enterLive(await api.signup(payload));
 

@@ -846,7 +846,8 @@ export class CityEngine {
     this.units = units;
     if (this._introPending) {
       this._introPending = false;
-      this._introFlight();
+      if (this.mode === "ambient") this.focusHome();
+      else this._introFlight();
     }
 
     units.forEach((unit) => {
@@ -1225,6 +1226,41 @@ export class CityEngine {
     }
   }
 
+  /** Close-up used behind the non-overview pages: the user's own pin, else another pin, else the network. */
+  focusHome() {
+    const usable = this.units.filter((u) => Number.isFinite(u.x) && Number.isFinite(u.y));
+    const home = usable.find((u) => u.kind === "self") || usable[0];
+    const target = home ? toWorld(home.x, home.y) : this._networkFrame().center;
+    this.flyTo({ target, distance: home ? 190 : 420, polar: 0.95, duration: 1800 });
+  }
+
+  /** Remember exactly where the user left the overview map. */
+  _saveView() {
+    this.savedView = this.tween
+      ? { pos: this.tween.toPos.clone(), target: this.tween.toTarget.clone() }
+      : { pos: this.camera.position.clone(), target: this.controls.target.clone() };
+  }
+
+  _restoreView() {
+    const v = this.savedView;
+    if (!v) return this.preset("overview");
+    this.savedView = null;
+    if (this.reducedMotion) {
+      this.camera.position.copy(v.pos);
+      this.controls.target.copy(v.target);
+      this.tween = null;
+      return;
+    }
+    this.tween = {
+      fromPos: this.camera.position.clone(),
+      fromTarget: this.controls.target.clone(),
+      toPos: v.pos.clone(),
+      toTarget: v.target.clone(),
+      start: performance.now(),
+      duration: 1800,
+    };
+  }
+
   focusUnit(id) {
     const u = this.unitMeshes.get(id);
     if (!u) return;
@@ -1340,7 +1376,14 @@ export class CityEngine {
   }
 
   setMode(mode) {
+    const prev = this.mode;
     this.mode = mode;
+    if (prev === "interactive" && mode === "ambient") {
+      this._saveView();
+      this.focusHome();
+    } else if (prev === "ambient" && mode === "interactive") {
+      this._restoreView();
+    }
     const interactive = mode === "interactive";
     this.controls.enabled = interactive;
     this.controls.autoRotate = mode === "ambient" && !this.reducedMotion;
@@ -1352,13 +1395,20 @@ export class CityEngine {
   // -------------------------------------------------------------------------
   _resize() {
     const r = this.container.getBoundingClientRect();
-    this.width = Math.max(1, r.width);
-    this.height = Math.max(1, r.height);
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
+    const ratio = this.renderer.getPixelRatio();
+    if (w === this.width && h === this.height && ratio === this._ratio) return;
+    this._ratio = ratio;
+    this.width = w;
+    this.height = h;
     this.renderer.setSize(this.width, this.height, false);
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    // Resizing wipes the WebGL canvas. Redraw now, or it stays blank until the next throttled frame.
+    if (this.readyFired && !this.disposed) this.renderer.render(this.scene, this.camera);
   }
 
   _loop(now) {

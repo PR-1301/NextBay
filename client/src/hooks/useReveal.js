@@ -3,7 +3,7 @@ import { prefersReducedMotion } from "../site/useSiteTheme";
 
 // Blocks that rise in as they enter the viewport. The Overview runs its own choreography.
 const TARGETS = [
-  ".console .glass-panel:not(.modal-pop)",
+  ".console .glass-panel:not(.modal-pop):not([data-morph])",
   ".console .notif",
   ".console .notif-empty",
   ".monitor .mon-kpi",

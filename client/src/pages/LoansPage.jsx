@@ -1,6 +1,6 @@
 import { CountUp } from "../components/CountUp";
 import { useState } from "react";
-import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X, HandCoins, Handshake } from "lucide-react";
 import { useApp } from "../context/useApp";
 
 export function LoansPage() {
@@ -128,7 +128,14 @@ export function LoansPage() {
         </div>
       )}
       {filtered.length === 0 && (
-        <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>{f.noLoans}</p>
+        <div className="empty-state">
+          <div className="glass-panel empty-card">
+            <span className="empty-card__icon" aria-hidden="true">
+              {tab === "borrowed" ? <HandCoins size={28} /> : <Handshake size={28} />}
+            </span>
+            <p>{f.noLoans}</p>
+          </div>
+        </div>
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "14px" }}>

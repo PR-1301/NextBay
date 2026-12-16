@@ -80,9 +80,9 @@ export function HandoverPage() {
 
   if (!activeHandover) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "16px", maxWidth: "540px" }}>
+      <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: "16px", width: "100%", maxWidth: "540px", minHeight: "calc(100svh - 190px)", margin: "0 auto" }}>
         <div className="glass-panel" style={{ borderRadius: "22px", padding: "32px", textAlign: "center" }}>
-          <ShieldCheck size={34} color="#55B9EF" style={{ marginBottom: "10px" }} />
+          <ShieldCheck size={34} color="#55B9EF" style={{ display: "block", margin: "0 auto 10px" }} />
           <h2 className="font-display" style={{ fontSize: "1.35rem", color: "var(--c-strong)" }}>
             {t.handover.noActiveTitle}
           </h2>

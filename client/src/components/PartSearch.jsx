@@ -44,13 +44,13 @@ export function PartSearch({ value, onChange, onPick, placeholder }) {
 
   const results = useMemo(() => {
     const words = value.trim().split(/\s+/).map(squash).filter(Boolean);
-    if (words.length === 0) return catalog.slice(0, 6);
+    if (words.length === 0) return catalog.slice(0, 20);
     const whole = words.join("");
     return catalog
       .map((item) => ({ item, s: score(item, words, whole) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || b.item.units - a.item.units)
-      .slice(0, 8)
+      .slice(0, 20)
       .map((x) => x.item);
   }, [catalog, value]);
 
@@ -117,9 +117,6 @@ export function PartSearch({ value, onChange, onPick, placeholder }) {
               <span className="part-search__text">
                 <b>{item.name}</b>
                 <small>{[item.category, item.brand, item.dimensions].filter((x) => x && x !== "General" && x !== "Generic").join(" · ")}</small>
-              </span>
-              <span className="part-search__count">
-                {item.units} {item.units === 1 ? f.unitOne : f.unitMany}
               </span>
             </li>
           ))}

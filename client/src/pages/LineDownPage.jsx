@@ -1,17 +1,7 @@
+import { useCardMorph } from "../hooks/useCardMorph";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Camera,
-  Check,
-  Clock,
-  Info,
-  MapPin,
-  Radio,
-  ShieldCheck,
-  Wrench,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, Check, Clock, Info, MapPin, Radio, ShieldCheck, Wrench, SearchX } from "lucide-react";
 import { LeafletMap } from "../components/LeafletMap";
 import { PartSearch } from "../components/PartSearch";
 import { useApp } from "../context/useApp";
@@ -215,19 +205,12 @@ export function LineDownPage() {
     </div>
   ) : null;
 
+  const captureMorph = useCardMorph(view);
+
   if (view === "trigger") {
     return (
-      <div
-        style={{
-          minHeight: "calc(100dvh - 180px)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          textAlign: "center",
-          gap: "24px",
-        }}
-      >
+      <div className="ld-trigger">
+        <div className="glass-panel ld-card" data-morph>
         <div>
           <h1 className="font-display" style={{ fontSize: "clamp(1.65rem, 3vw, 2.2rem)", color: "var(--c-strong)" }}>
             {t.lineDown.title}
@@ -239,7 +222,10 @@ export function LineDownPage() {
 
         <button
           type="button"
-          onClick={() => setView("describe")}
+          onClick={() => {
+            captureMorph();
+            setView("describe");
+          }}
           className="btn-line-down"
           style={{
             width: "210px",
@@ -263,13 +249,14 @@ export function LineDownPage() {
           </span>
           <span style={{ fontSize: "0.75rem", opacity: 0.88 }}>{t.lineDown.buttonSub}</span>
         </button>
+        </div>
       </div>
     );
   }
 
   if (view === "describe") {
     return (
-      <div className="glass-panel" style={{ borderRadius: "24px", padding: "clamp(20px, 4vw, 32px)", maxWidth: "680px" }}>
+      <div className="glass-panel ld-describe" data-morph>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <span
@@ -464,7 +451,14 @@ export function LineDownPage() {
           {errorBanner}
 
           <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "6px" }}>
-            <button type="button" onClick={() => setView(null)} className="btn-secondary">
+            <button
+              type="button"
+              onClick={() => {
+                captureMorph();
+                setView(null);
+              }}
+              className="btn-secondary"
+            >
               {t.lineDown.cancel}
             </button>
             <button type="submit" className="btn-primary">
@@ -615,7 +609,12 @@ export function LineDownPage() {
       )}
 
       {holders.length === 0 && !waveState.active && (
-        <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>{f.noHolders}</p>
+        <div className="empty-card" style={{ padding: "18px" }}>
+          <span className="empty-card__icon" aria-hidden="true">
+            <SearchX size={28} />
+          </span>
+          <p>{f.noHolders}</p>
+        </div>
       )}
 
       {/* Map + Ranked List Grid */}

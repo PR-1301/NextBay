@@ -22,6 +22,7 @@ import {
 import { useApp } from "../context/useApp";
 import { useCountUp } from "../hooks/useCountUp";
 import { useScrollReveal } from "../hooks/useScrollReveal";
+import { useLandingMotion } from "../hooks/useLandingMotion";
 import { NagpurNetworkMap } from "../landing/NagpurNetworkMap";
 import { Bearing3D } from "../site/Bearing3D";
 import { Brand, LangToggle, ThemeToggle } from "../site/SiteChrome";
@@ -128,6 +129,7 @@ export function LandingPage() {
   const s = t.site;
   const navigate = useNavigate();
   const [theme, toggleTheme] = useSiteTheme();
+  useLandingMotion();
 
   const [activeSection, setActiveSection] = useState("network");
   const [menuOpen, setMenuOpen] = useState(false);

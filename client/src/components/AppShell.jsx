@@ -23,6 +23,7 @@ import { useSiteTheme } from "../site/useSiteTheme";
 import { useReveal } from "../hooks/useReveal";
 import { LangSelect } from "./LangSelect";
 import { BrandLogo } from "./BrandLogo";
+import { SectionLoader } from "./SectionLoader";
 import { CityProvider } from "./city/CityProvider";
 import { useClusterData } from "./dashboard/useClusterData";
 
@@ -333,7 +334,7 @@ function useSidebarCollapsed() {
 }
 
 function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
-  const { user, t } = useApp();
+  const { user, t, logout } = useApp();
   const navigate = useNavigate();
   const { alerts } = useClusterData();
   const isFactory = user.role === "factory";
@@ -407,9 +408,63 @@ function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
             <small>{isFactory ? t.appNav.factoryRole : t.appNav.dealerRole}</small>
           </span>
         </div>
+        <button
+          type="button"
+          className="sidebar__logout"
+          title={t.appNav.logout}
+          onClick={() => {
+            logout();
+            navigate("/login");
+          }}
+        >
+          <LogOut size={17} />
+          <span className="sidebar__label">{t.appNav.logout}</span>
+        </button>
       </div>
     </aside>
   );
+}
+
+const SECTION_ORDER = ["overview", "notifications", "line-down", "requests", "stock", "handover", "loans", "monitor"];
+
+/**
+ * Each section has its own resting spot on the city map. Changing section glides the
+ * map there slowly, in the direction you moved in the sidebar. No zooming.
+ */
+function useMapGlide(pathname) {
+  useEffect(() => {
+    const map = document.querySelector(".city-host");
+    if (!map) return;
+    const rank = Math.max(0, SECTION_ORDER.indexOf(pathname.split("/")[2]));
+    const t = rank / (SECTION_ORDER.length - 1) - 0.5;
+    map.style.translate = `${Math.round(t * -24)}px ${Math.round(t * -56)}px`;
+  }, [pathname]);
+}
+
+const LOADER_MS = 900;
+
+/** True for a moment after the route changes; the page mounts once it turns false. */
+function useSectionLoading(pathname) {
+  const [shown, setShown] = useState(pathname);
+  const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    if (shown === pathname) return;
+    const id = setTimeout(() => setShown(pathname), reduced ? 0 : LOADER_MS);
+    return () => clearTimeout(id);
+  }, [pathname, shown, reduced]);
+  return !reduced && shown !== pathname;
+}
+
+/** True for the first few seconds after a login, so the shell can play its entrance. */
+function useLoginEntrance() {
+  const [entering, setEntering] = useState(() => sessionStorage.getItem("nextbay-just-logged-in") === "1");
+  useEffect(() => {
+    if (!entering) return;
+    sessionStorage.removeItem("nextbay-just-logged-in");
+    const id = setTimeout(() => setEntering(false), 3200);
+    return () => clearTimeout(id);
+  }, [entering]);
+  return entering;
 }
 
 function ShellInner() {
@@ -420,7 +475,10 @@ function ShellInner() {
   const isFactory = user.role === "factory";
   const desktop = useIsDesktop();
   useReveal(location.pathname);
+  useMapGlide(location.pathname);
+  const loadingSection = useSectionLoading(location.pathname);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const entering = useLoginEntrance();
 
   const variant = location.pathname.startsWith("/app/overview")
     ? "overview"
@@ -453,7 +511,7 @@ function ShellInner() {
   };
 
   return (
-    <div className={`shell shell--${variant}${desktop ? " shell--side" : ""}${desktop && collapsed ? " is-collapsed" : ""}`}>
+    <div className={`shell shell--${variant}${desktop ? " shell--side" : ""}${desktop && collapsed ? " is-collapsed" : ""}${entering ? " is-entering" : ""}`}>
       <span key={`route-${location.pathname}`} className="route-sweep" aria-hidden="true" />
       <a className="skip-link" href="#main">
         Skip to content
@@ -514,8 +572,9 @@ function ShellInner() {
         </div>
       )}
 
+      {loadingSection && <SectionLoader pathname={location.pathname} />}
       <main id="main" key={location.pathname} className={`shell__main page-enter shell__main--${variant}`}>
-        {variant === "console" ? (
+        {loadingSection ? null : variant === "console" ? (
           <div className="console">
             <Outlet />
           </div>

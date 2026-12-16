@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Clock, MapPin, Radio, X } from "lucide-react";
+import { Check, Clock, MapPin, Radio, X, Inbox } from "lucide-react";
 import { useApp } from "../context/useApp";
 
 export function DealerRequestsPage() {
@@ -66,7 +66,14 @@ export function DealerRequestsPage() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         {incomingAlerts.length === 0 && (
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>{f.noIncoming}</p>
+          <div className="empty-state">
+            <div className="glass-panel empty-card">
+              <span className="empty-card__icon" aria-hidden="true">
+                <Inbox size={28} />
+              </span>
+              <p>{f.noIncoming}</p>
+            </div>
+          </div>
         )}
         {incomingAlerts.map((alert) => {
           const isReplying = replying?.id === alert.id;
