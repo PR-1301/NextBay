@@ -41,14 +41,32 @@ let botUsername = null;
 let pollingActive = false;
 let lastUpdateId = 0;
 
+function describeNetworkError(err, timeoutMs) {
+  if (err?.name === "TimeoutError") return `no response after ${timeoutMs / 1000}s (timeout)`;
+  const cause = err?.cause;
+  if (!cause) return err?.message || String(err);
+  const reasons = (cause.errors?.length ? cause.errors : [cause]).map((e) =>
+    [e.code, e.message].filter(Boolean).join(" ")
+  );
+  return `${err.message} (${reasons.join("; ")})`;
+}
+
 async function tgCall(method, payload = {}) {
   if (!env.telegramBotToken) return null;
-  const res = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
+  // A frozen connection must not hang forever. getUpdates is a long poll, so it gets its wait time on top.
+  const timeoutMs = ((payload.timeout || 0) + 15) * 1000;
+  let res, data;
+  try {
+    res = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    data = await res.json();
+  } catch (err) {
+    throw new Error(`Telegram ${method} failed: ${describeNetworkError(err, timeoutMs)}`, { cause: err });
+  }
   if (!data.ok) {
     throw new Error(`Telegram ${method} failed: ${data.description || res.status}`);
   }
@@ -426,11 +444,15 @@ async function pollLoop() {
   }
 }
 
+let startRetryTimer = null;
+
 export async function startTelegramBot() {
   if (!env.telegramBotToken) {
     console.log("[telegram] TELEGRAM_BOT_TOKEN not set; bot disabled.");
     return null;
   }
+  clearTimeout(startRetryTimer);
+  if (pollingActive) return null;
   try {
     const me = await tgCall("getMe");
     botUsername = me.username;
@@ -439,11 +461,13 @@ export async function startTelegramBot() {
     console.log(`[telegram] Bot @${botUsername} connected and polling.`);
     return me;
   } catch (err) {
-    console.warn("[telegram] Failed to initialize bot:", err.message);
+    console.warn(`[telegram] Failed to initialize bot: ${err.message}. Retrying in 10s...`);
+    startRetryTimer = setTimeout(startTelegramBot, 10_000);
     return null;
   }
 }
 
 export function stopTelegramBot() {
   pollingActive = false;
+  clearTimeout(startRetryTimer);
 }
