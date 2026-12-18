@@ -6,7 +6,8 @@
 
 An emergency spare-parts exchange for industrial clusters, built for **Junction 2027 · Problem 2: The Missing Spare Part**.
 
-**[Live demo](https://next-bay-og.vercel.app/)** · **Demo video: _link coming soon_** <!-- TODO: replace "link coming soon" with the demo video link, e.g. **[Demo video](https://...)** --> · **[Try it in 2 minutes](#try-it-in-2-minutes)**
+**[Live demo](https://next-bay-og.vercel.app/)** · 
+**Demo video:**
 
 <img src="./assets/screens/landing.jpg" alt="NextBay landing page" width="100%" />
 
@@ -250,12 +251,3 @@ junction-/
 - Stock quantities are not tracked by design (see Design decisions).
 - The live demo backend is on a free tier and sleeps when idle, so the first load can be slow.
 
-<!--
-TEAM (optional, uncomment and fill in):
-
-## Team
-
-| Name | Role | GitHub |
-| :--- | :--- | :--- |
-|  |  |  |
--->
