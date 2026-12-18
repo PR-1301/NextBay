@@ -1,21 +1,43 @@
 <img src="./assets/header-j2027.png" alt="Junction 2027 — Official Hackathon of Advantage Vidarbha 2027" width="100%" />
 
-# NextBay
+<p align="center">
+  <img src="./assets/nextbay-logo.png" alt="NextBay logo" width="160" />
+</p>
 
-### The spare part you need is probably in the next factory. NextBay finds it before your line stops.
+<h1 align="center">NextBay</h1>
 
-An emergency spare-parts exchange for industrial clusters, built for **Junction 2027 · Problem 2: The Missing Spare Part**.
+<h3 align="center">The spare part you need is probably in the next factory.<br/>NextBay finds it before your line stops.</h3>
 
-**[Live demo](https://next-bay-og.vercel.app/)** 
+<p align="center">An emergency spare-parts exchange for industrial clusters, built for <b>Junction 2027 · Problem 2: The Missing Spare Part</b>.</p>
 
-**Demo video:**
+<p align="center">
+  <b><a href="https://next-bay-og.vercel.app/">Live demo</a></b> ·
+  <b><a href="#demo-video">Watch the video</a></b> ·
+  <b><a href="#try-it-in-2-minutes">Try it in 2 minutes</a></b>
+</p>
 
+<p align="center">
+  <img alt="React 19" src="https://img.shields.io/badge/React_19-149ECA?style=flat-square&logo=react&logoColor=white" />
+  <img alt="Express 5" src="https://img.shields.io/badge/Express_5-303030?style=flat-square&logo=express&logoColor=white" />
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-111111?style=flat-square&logo=threedotjs&logoColor=white" />
+  <img alt="Neon Postgres" src="https://img.shields.io/badge/Neon_Postgres-336791?style=flat-square&logo=postgresql&logoColor=white" />
+  <img alt="Groq AI" src="https://img.shields.io/badge/Groq_AI-F55036?style=flat-square&logo=lightning&logoColor=white" />
+  <img alt="Telegram Bot" src="https://img.shields.io/badge/Telegram_Bot-26A5E4?style=flat-square&logo=telegram&logoColor=white" />
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%"><h3>⏱️ 5 minutes</h3>No reply? The next suppliers<br/>are alerted automatically</td>
+    <td align="center" width="33%"><h3>🎯 3-tier match</h3>Exact, Equivalent<br/>or Substitute parts</td>
+    <td align="center" width="33%"><h3>🔐 4-digit code</h3>Every handover is<br/>verified at pickup</td>
+  </tr>
+</table>
+
+---
+
+## Demo video
 
 https://github.com/user-attachments/assets/784aa54d-bfb3-482b-aa24-a358a9ee9b5f
-
-
-
-<img src="./assets/screens/landing.jpg" alt="NextBay landing page" width="100%" />
 
 ---
 
@@ -49,23 +71,30 @@ flowchart LR
 
 ## See it in action
 
-**1. The factory searches for the part it needs.** Suggestions come from what nearby suppliers share, so there is no guessing exact names.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/screens/line-down-search.jpg" alt="Line Down part search with suggestions" width="100%" />
+      <br/><b>1. Search the part</b><br/>Suggestions come from what nearby suppliers share.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/screens/line-down-matches.jpg" alt="Ranked supplier matches for a bearing" width="100%" />
+      <br/><b>2. Get ranked suppliers</b><br/>Match tier, distance and ETA for each one.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/screens/dealer-alert.jpg" alt="Dealer incoming breakdown request" width="100%" />
+      <br/><b>3. Dealer replies in one tap</b><br/>The same alert also reaches them on Telegram.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/screens/handover-code.jpg" alt="Verified handover with 4-digit pickup code" width="100%" />
+      <br/><b>4. Collect with a pickup code</b><br/>Verified at the counter to complete the handover.
+    </td>
+  </tr>
+</table>
 
-<img src="./assets/screens/line-down-search.jpg" alt="Line Down part search with suggestions" width="100%" />
-
-**2. NextBay ranks the nearest suppliers.** Each match shows its tier (Exact or Equivalent), distance and ETA. The factory chooses who to alert in Wave 1.
-
-<img src="./assets/screens/line-down-matches.jpg" alt="Ranked supplier matches for a bearing" width="100%" />
-
-**3. The dealer gets an alert and replies in one tap.** The same alert also reaches them on Telegram.
-
-<img src="./assets/screens/dealer-alert.jpg" alt="Dealer incoming breakdown request" width="100%" />
-
-**4. The factory accepts and collects with a pickup code.** The code is verified at the counter, and the handover is complete.
-
-<img src="./assets/screens/handover-code.jpg" alt="Verified handover with 4-digit pickup code" width="100%" />
-
-**5. A live 3D map of the cluster** shows every unit, with a control-room view of requests, waves and downtime saved.
+**A live 3D map of the cluster** shows every unit, with a control-room view of requests, waves and downtime saved.
 
 <img src="./assets/screens/overview.jpg" alt="Overview with 3D city map" width="100%" />
 
