@@ -6,8 +6,14 @@
 
 An emergency spare-parts exchange for industrial clusters, built for **Junction 2027 · Problem 2: The Missing Spare Part**.
 
-**[Live demo](https://next-bay-og.vercel.app/)** · 
+**[Live demo](https://next-bay-og.vercel.app/)** 
+
 **Demo video:**
+
+
+https://github.com/user-attachments/assets/784aa54d-bfb3-482b-aa24-a358a9ee9b5f
+
+
 
 <img src="./assets/screens/landing.jpg" alt="NextBay landing page" width="100%" />
 
