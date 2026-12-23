@@ -18,6 +18,15 @@ export const APPROVAL_SCHEMA_SQL = `
   ALTER TABLE units ADD COLUMN IF NOT EXISTS reapply_count INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE units ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
+  -- Structured, verified address (companies anywhere in India)
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS address_line TEXT;
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS city TEXT;
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS state TEXT;
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS district TEXT;
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS pincode TEXT;
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS geo_precision TEXT;
+  ALTER TABLE units ADD COLUMN IF NOT EXISTS address_check JSONB;
+
   CREATE INDEX IF NOT EXISTS idx_units_approval_status ON units(approval_status);
   CREATE INDEX IF NOT EXISTS idx_units_reg_number ON units(UPPER(reg_number));
 

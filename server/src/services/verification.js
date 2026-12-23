@@ -72,7 +72,7 @@ export async function processDocumentUpload(unitId, file) {
 /** Re-runs the checklist for a unit and saves it. Pass `upload` right after a new document. */
 export async function refreshChecks(unitId, { upload = null } = {}, queryFn = query) {
   const { rows } = await queryFn(
-    `SELECT id, company_name, email, phone, reg_type, reg_number, doc_path, auto_checks FROM units WHERE id = $1`,
+    `SELECT id, company_name, email, phone, reg_type, reg_number, doc_path, auto_checks, address_check FROM units WHERE id = $1`,
     [unitId]
   );
   const unit = rows[0];
@@ -90,6 +90,7 @@ export async function refreshChecks(unitId, { upload = null } = {}, queryFn = qu
       regNumber: unit.reg_number,
       email: unit.email,
       phone: unit.phone,
+      addressCheck: unit.address_check || null,
       document,
       hasDocument: documentUploaded,
     },

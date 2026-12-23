@@ -94,7 +94,7 @@ export function MonitorPage() {
               <h2>
                 <MapIcon size={15} /> {m.map}
               </h2>
-              <span className="mono small">Nagpur · {d.hero.network}</span>
+              <span className="mono small">{d.hero.network}</span>
             </header>
             <WardMap2D
               units={city.units}

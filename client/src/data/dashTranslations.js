@@ -19,7 +19,7 @@ export const dashTranslations = {
       more: "More",
     },
     hero: {
-      eyebrow: "Nagpur MIDC cluster · spare-part network",
+      eyebrow: "Your industrial area · spare-part network",
       titleA: "{units} units. {wards} areas.",
       titleB: "One cluster keeps every line running.",
       bodyFactory:
@@ -31,7 +31,7 @@ export const dashTranslations = {
       ctaMonitor: "Control room",
       network: "Your industrial network",
       home: "Home cluster",
-      homeName: "Hingna MIDC, Nagpur",
+      homeName: "Your location",
       viewing: "Viewing",
       whole: "Whole cluster",
       unitsWards: "{units} units · {wards} areas on the map",
@@ -124,7 +124,7 @@ export const dashTranslations = {
       eyebrow: "Where the parts are",
       title: "Every area,",
       titleB: "one tap away.",
-      body: "A schematic map of the Nagpur cluster, with units at their registered locations. Pick a layer, then tap an area or a unit.",
+      body: "A schematic map of the area around you, with units at their registered locations. Pick a layer, then tap an area or a unit.",
       layerNetwork: "Network units",
       layerStock: "Part on shelf",
       layerResponse: "Reply speed",
@@ -189,7 +189,7 @@ export const dashTranslations = {
     },
     live: {
       eyebrow: "Live blueprint",
-      title: "Nagpur,",
+      title: "Your area,",
       titleB: "right now.",
       body: "The same cluster drawn as an operations blueprint — dispatch waves, holder responses and loans due, on Indian Standard Time.",
       ist: "Indian Standard Time",
@@ -248,7 +248,7 @@ export const dashTranslations = {
       more: "और",
     },
     hero: {
-      eyebrow: "नागपुर MIDC क्लस्टर · स्पेयर-पार्ट नेटवर्क",
+      eyebrow: "आपका औद्योगिक क्षेत्र · स्पेयर-पार्ट नेटवर्क",
       titleA: "{units} यूनिट। {wards} इलाका।",
       titleB: "एक क्लस्टर, हर लाइन चालू।",
       bodyFactory:
@@ -260,7 +260,7 @@ export const dashTranslations = {
       ctaMonitor: "कंट्रोल रूम",
       network: "आपका औद्योगिक नेटवर्क",
       home: "होम क्लस्टर",
-      homeName: "हिंगणा MIDC, नागपुर",
+      homeName: "आपकी लोकेशन",
       viewing: "देख रहे हैं",
       whole: "पूरा क्लस्टर",
       unitsWards: "नक्शे पर {units} यूनिट · {wards} इलाका",
@@ -353,7 +353,7 @@ export const dashTranslations = {
       eyebrow: "पार्ट कहां हैं",
       title: "हर इलाका,",
       titleB: "बस एक टैप दूर।",
-      body: "नागपुर क्लस्टर का योजनाबद्ध नक्शा, जिसमें यूनिट अपनी दर्ज जगह पर हैं। लेयर चुनें, फिर इलाके या यूनिट पर टैप करें।",
+      body: "आपके आसपास के इलाके का योजनाबद्ध नक्शा, जिसमें यूनिट अपनी दर्ज जगह पर हैं। लेयर चुनें, फिर इलाके या यूनिट पर टैप करें।",
       layerNetwork: "नेटवर्क यूनिट",
       layerStock: "शेल्फ पर पार्ट",
       layerResponse: "जवाब की गति",
@@ -418,7 +418,7 @@ export const dashTranslations = {
     },
     live: {
       eyebrow: "लाइव ब्लूप्रिंट",
-      title: "नागपुर,",
+      title: "आपका इलाका,",
       titleB: "इस समय।",
       body: "वही क्लस्टर, ऑपरेशन ब्लूप्रिंट के रूप में — डिस्पैच वेव, होल्डर के जवाब और देय लोन, भारतीय मानक समय में।",
       ist: "भारतीय मानक समय",

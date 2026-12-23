@@ -34,7 +34,7 @@ test("Udyam and licence numbers are format-checked", () => {
 });
 
 test("company names match even when Pvt/Ltd styles differ", () => {
-  assert.ok(nameSimilarity("Vidarbha Precision Pvt. Ltd.", "VIDARBHA PRECISION PRIVATE LIMITED") >= 0.99);
+  assert.ok(nameSimilarity("Apex Precision Pvt. Ltd.", "APEX PRECISION PRIVATE LIMITED") >= 0.99);
   assert.ok(nameSimilarity("Sunrise Traders", "Moonlight Bearings") < 0.5);
   assert.equal(nameSimilarity("", "Anything"), 0);
 });

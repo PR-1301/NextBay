@@ -86,6 +86,7 @@ function CompanyDetail({ id, a, onChanged }) {
       <dl className="adm-facts">
         <div><dt>{a.regTypes[c.regType] || "—"}</dt><dd className="mono">{c.regNumber || "—"}</dd></div>
         <div><dt>{a.contact}</dt><dd>{c.contactName || "—"}<br />{c.email || "—"}<br />{c.phone || ""}</dd></div>
+        <div><dt>{a.addressTitle}</dt><dd>{c.address || "—"}<br /><span className="adm-muted">{c.district ? `${c.district} · ` : ""}{c.geoPrecision || "—"}</span></dd></div>
         <div><dt>{a.unitType}</dt><dd>{c.unitType}{c.isDemo ? " (demo)" : ""}</dd></div>
         <div><dt>{a.submittedOn}</dt><dd>{c.submittedAt ? new Date(c.submittedAt).toLocaleString() : "—"}</dd></div>
       </dl>

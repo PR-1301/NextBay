@@ -1,9 +1,11 @@
+import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
 import { normalizePartDeterministic } from "./partNormalizer.js";
 
-function haversineKm(lat1, lng1, lat2, lng2) {
+/** Straight-line distance in km, or null when either location is unknown. */
+export function haversineKm(lat1, lng1, lat2, lng2) {
   if ([lat1, lng1, lat2, lng2].some((v) => v === null || v === undefined)) {
-    return 2.5; // fallback cluster distance when coordinates are unset
+    return null;
   }
   const toRad = (d) => (d * Math.PI) / 180;
   const R = 6371;
@@ -101,9 +103,10 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
     const match = classifyMatchTier(norm, row, rawQuery);
     if (!match) continue;
 
-    const distanceKm = Number(
-      haversineKm(requesterUnit?.lat, requesterUnit?.lng, row.lat, row.lng).toFixed(2)
-    );
+    // Anyone farther than the search radius is too far for an emergency pickup.
+    const rawKm = haversineKm(requesterUnit?.lat, requesterUnit?.lng, row.lat, row.lng);
+    if (rawKm === null || rawKm > env.matchRadiusKm) continue;
+    const distanceKm = Number(rawKm.toFixed(2));
     const etaMin = Math.max(5, Math.round(distanceKm * 3 + 4));
     const ageDays = Math.max(
       0,

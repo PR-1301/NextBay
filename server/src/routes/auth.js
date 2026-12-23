@@ -23,6 +23,7 @@ import {
 } from "../services/verification.js";
 import { invalidateApprovalCache } from "../middleware/approval.js";
 import { REG_TYPES, validateRegistration } from "../services/registration.js";
+import { formatAddress, validateAddressFields, verifyAddress } from "../services/address.js";
 
 const router = express.Router();
 const documentMulter = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DOCUMENT_BYTES } });
@@ -85,11 +86,11 @@ router.post("/signup", async (req, res, next) => {
     unitName,
     unitType = "factory",
     contactName,
-    address = "",
+    addressLine = "",
+    city = "",
+    state = "",
+    pincode = "",
     phone = "",
-    clusterId = "midc-nagpur",
-    lat = null,
-    lng = null,
     hourlyDowntimeCost = 15000,
     machines = [],
     email = "",
@@ -130,6 +131,22 @@ router.post("/signup", async (req, res, next) => {
     return res.status(400).json({ error: registration.reason });
   }
 
+  const addressFields = validateAddressFields({ addressLine, city, state, pincode });
+  if (!addressFields.ok) {
+    return res.status(400).json({ error: addressFields.reason });
+  }
+  // Pincode directory and map lookups: run before the database transaction opens.
+  let verified;
+  try {
+    verified = await verifyAddress(addressFields.value);
+  } catch (err) {
+    return next(err);
+  }
+  if (verified.rejected) {
+    return res.status(400).json({ error: verified.rejected });
+  }
+  const fullAddress = formatAddress(addressFields.value);
+
   const unitId = `unit-${crypto.randomUUID().slice(0, 8)}`;
   const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
   const passwordHash = hashPassword(String(password));
@@ -158,23 +175,32 @@ router.post("/signup", async (req, res, next) => {
 
     await client.query(
       `INSERT INTO units (id, company_name, name, unit_type, cluster_id, lat, lng, address, phone, hourly_downtime_cost, machines,
-                          approval_status, email, reg_type, reg_number)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, 'pending', $12, $13, $14)`,
+                          approval_status, email, reg_type, reg_number,
+                          address_line, city, state, district, pincode, geo_precision, address_check)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, 'pending', $12, $13, $14,
+               $15, $16, $17, $18, $19, $20, $21::jsonb)`,
       [
         unitId,
         resolvedCompany,
         resolvedUnit,
         unitType,
-        clusterId,
-        lat,
-        lng,
-        address,
+        verified.clusterId,
+        verified.lat,
+        verified.lng,
+        fullAddress,
         phone,
         Number(hourlyDowntimeCost) || 0,
         JSON.stringify(Array.isArray(machines) ? machines : []),
         normalizedEmail,
         regType,
         registration.value,
+        addressFields.value.addressLine,
+        addressFields.value.city,
+        addressFields.value.state,
+        verified.district,
+        addressFields.value.pincode,
+        verified.geoPrecision,
+        JSON.stringify(verified.check),
       ]
     );
     await client.query(

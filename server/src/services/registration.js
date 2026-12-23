@@ -104,7 +104,7 @@ function check(key, label, status, detail) {
  * `queryFn` is injectable for tests.
  */
 export async function runAutoChecks(
-  { unitId, companyName, regType, regNumber, email, phone, document = null, hasDocument = false },
+  { unitId, companyName, regType, regNumber, email, phone, addressCheck = null, document = null, hasDocument = false },
   queryFn = defaultQuery
 ) {
   const checks = [];
@@ -157,6 +157,13 @@ export async function runAutoChecks(
         ? check("duplicate_phone", "Phone is new", "warn", `Also used by: ${rows.map((r) => r.company_name).join(", ")}.`)
         : check("duplicate_phone", "Phone is new", "pass", "No other company uses this phone number.")
     );
+  }
+
+  if (addressCheck?.pincode) {
+    checks.push(check("pincode_match", "Pincode matches city and state", addressCheck.pincode.status, addressCheck.pincode.detail));
+  }
+  if (addressCheck?.location) {
+    checks.push(check("location", "Address found on the map", addressCheck.location.status, addressCheck.location.detail));
   }
 
   if (!hasDocument) {

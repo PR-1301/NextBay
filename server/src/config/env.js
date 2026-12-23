@@ -29,6 +29,8 @@ export const env = {
   groqVisionModel: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
   groqTextModel: process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
+  // How far (km, straight line) a supplier can be from the company that needs the part
+  matchRadiusKm: Number(process.env.MATCH_RADIUS_KM) > 0 ? Number(process.env.MATCH_RADIUS_KM) : 50,
   // Company approval: hidden admin account, created/updated at server start when both are set
   adminUsername: (process.env.ADMIN_USERNAME || "").trim().toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || "",

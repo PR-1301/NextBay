@@ -23,14 +23,13 @@ import { useApp } from "../context/useApp";
 import { useCountUp } from "../hooks/useCountUp";
 import { useScrollReveal } from "../hooks/useScrollReveal";
 import { useLandingMotion } from "../hooks/useLandingMotion";
-import { NagpurNetworkMap } from "../landing/NagpurNetworkMap";
 import { Bearing3D } from "../site/Bearing3D";
 import { Brand, LangToggle, ThemeToggle } from "../site/SiteChrome";
 import { shutterNavigate } from "../site/transitions";
 import { useSiteTheme } from "../site/useSiteTheme";
 import "../site/site.css";
 
-const SECTIONS = ["network", "workflow", "matching", "impact", "faq"];
+const SECTIONS = ["workflow", "matching", "impact", "faq"];
 
 function Reveal({ children, delay = 0, className = "", as: Tag = "div" }) {
   const [ref, visible] = useScrollReveal(0.15);
@@ -131,7 +130,7 @@ export function LandingPage() {
   const [theme, toggleTheme] = useSiteTheme();
   useLandingMotion();
 
-  const [activeSection, setActiveSection] = useState("network");
+  const [activeSection, setActiveSection] = useState("workflow");
   const [menuOpen, setMenuOpen] = useState(false);
   const [exchangeMode, setExchangeMode] = useState("lend");
   const [openFaq, setOpenFaq] = useState(0);
@@ -191,7 +190,7 @@ export function LandingPage() {
   const simTime = `00:${String(Math.floor(simTicks / 60)).padStart(2, "0")}:${String(simTicks % 60).padStart(2, "0")}`;
   const workflowIcons = [Camera, AlertTriangle, Radio, ShieldCheck];
   const tierColors = ["var(--s-green)", "var(--s-cyan)", "var(--s-accent)"];
-  const marquee = ["6205-2RS BEARINGS", "B-56 CLASSICAL V-BELTS", "LC1D18 CONTACTORS", "25×40×7 OIL SEALS", "WAVE-RANKED ALERTS", "MIDC HINGNA · BUTIBORI · KALMESHWAR"];
+  const marquee = ["6205-2RS BEARINGS", "B-56 CLASSICAL V-BELTS", "LC1D18 CONTACTORS", "25×40×7 OIL SEALS", "WAVE-RANKED ALERTS", "ACROSS INDIA"];
 
   return (
     <div className="sx" data-site-theme={theme}>
@@ -311,11 +310,6 @@ export function LandingPage() {
               </span>
             ))}
           </div>
-        </div>
-
-        {/* ------------------------------------------------ network map */}
-        <div className="sx-map-wrap">
-          <NagpurNetworkMap siteTheme={theme} onToggleTheme={toggleTheme} />
         </div>
 
         {/* ------------------------------------------------ workflow */}

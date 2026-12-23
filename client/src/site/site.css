@@ -1632,57 +1632,6 @@
   gap: 18px;
 }
 
-/* map section lives inside the themed page */
-.sx-map-wrap {
-  position: relative;
-  z-index: 1;
-}
-.sx .lnm {
-  background: transparent;
-}
-
-/* ---------------------------------------------------------------- light-mode map chrome */
-[data-site-theme="light"] .lnm {
-  --lnm-bg: #f6f3ec;
-  --lnm-surface: rgba(255, 255, 255, 0.92);
-  --lnm-elev: #ffffff;
-  --lnm-text: #0b1530;
-  --lnm-text2: #334155;
-  --lnm-muted: #5b6577;
-  --lnm-border: rgba(15, 30, 70, 0.12);
-  --lnm-border2: rgba(15, 30, 70, 0.24);
-  --lnm-accent: #b45309;
-  --lnm-cyan: #0369a1;
-  --sl-text: #0b1530;
-  --sl-text-2: #334155;
-  --sl-muted: #5b6577;
-  --sl-bg: #f6f3ec;
-  --sl-accent: #b45309;
-  --sl-cyan: #0369a1;
-}
-[data-site-theme="light"] .lnm-notice {
-  color: #92400e;
-}
-[data-site-theme="light"] .lnm-demo {
-  color: #b45309;
-}
-[data-site-theme="light"] .lnm-list button,
-[data-site-theme="light"] .lnm-sources li {
-  background: rgba(255, 255, 255, 0.75);
-}
-[data-site-theme="light"] .lnm-hover,
-[data-site-theme="light"] .lnm .mk__label,
-[data-site-theme="light"] .lnm .ck {
-  background: rgba(255, 255, 255, 0.94);
-  color: #0b1530;
-}
-[data-site-theme="light"] .lnm .maplibregl-ctrl-attrib {
-  background: rgba(255, 255, 255, 0.85) !important;
-}
-[data-site-theme="light"] .lnm .mk__core {
-  border-color: #ffffff;
-}
-
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 1080px) {
   .sx-nav__links {

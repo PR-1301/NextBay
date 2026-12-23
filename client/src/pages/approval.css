@@ -70,3 +70,11 @@
 .adm-history em { flex-basis: 100%; color: var(--s-muted); }
 .adm-muted { color: var(--s-muted); }
 .adm-error { color: var(--s-red); padding: 6px 2px; }
+
+/* Signup pages: inline errors and the Back / Continue row */
+.sx-field__err { color: var(--s-red); font-size: 0.82rem; margin-top: 2px; }
+.sx-field__hint { color: var(--s-muted); font-size: 0.82rem; margin-top: 2px; }
+.sx-field.has-error .sx-field__box { border-color: var(--s-red); }
+.sx-signup__fix { margin: 0; }
+.sx-signup__nav { display: flex; gap: 10px; margin-top: 4px; }
+.sx-signup__next { flex: 1; }

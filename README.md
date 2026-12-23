@@ -107,19 +107,20 @@ No signup needed. Demo login is built in.
 
 > The backend runs on a free server, so the very first request can take up to a minute to wake up. Everything is instant after that.
 
-**Demo accounts** (sample data, set in Nagpur's MIDC Hingna and MIHAN):
+**Demo accounts** (sample data in one demo industrial estate):
 
 | Role | Unit |
 | :--- | :--- |
 | Factory | Bharat Gears |
 | Dealer | Shree Ganesh Bearings & Spares |
-| Dealer | Deccan MRO & Spares Hub |
-| Dealer | Nagpur Industrial Spares & Seals |
+| Dealer | Central MRO & Spares Hub |
+| Dealer | Prime Industrial Spares & Seals |
 
 ## Key features
 
 - **Paper to live inventory.** Photo scan of stock registers (Groq Vision), CSV/Excel import, and AI plus rule-based normalisation of messy part descriptions.
 - **Smart part search.** Type, speak or photograph a part. Suggestions are built from what nearby suppliers really share.
+- **Verified companies, anywhere in India.** Signup asks for a real address, checks the pincode against India Post, finds the address on the map, and checks the GSTIN, Udyam or licence number. An admin approves every company before it can use the network. Nearby suppliers are found by real distance.
 - **3-tier matching.** Exact, Equivalent and Substitute, with bearing variant handling and an own-stock check before alerting anyone.
 - **Wave dispatch.** Ranked suppliers are alerted in waves with automatic escalation, and live updates stream to the app over Server-Sent Events.
 - **Code-verified handover.** A 4-digit pickup code, verification, and downtime and cost-saved calculation once the line runs again.
@@ -158,7 +159,7 @@ flowchart TB
 
 | Layer | Technology |
 | :--- | :--- |
-| Frontend | React 19, Vite 8, React Router 7, Three.js, MapLibre GL, Leaflet, Lucide Icons |
+| Frontend | React 19, Vite 8, React Router 7, Three.js, Leaflet, Lucide Icons |
 | Backend | Node.js, Express 5 (ESM), `pg`, JWT + HttpOnly cookies, Server-Sent Events, Multer, `csv-parse`, `xlsx` |
 | Database | Neon Postgres |
 | AI | Groq Vision (`qwen/qwen3.8-27b`) for stock-register OCR, Groq Text (`openai/gpt-oss-120b`) plus a deterministic normaliser (`partNormalizer.js`) for part names |
@@ -183,6 +184,9 @@ GROQ_VISION_MODEL=qwen/qwen3.8-27b
 GROQ_TEXT_MODEL=openai/gpt-oss-120b
 
 TELEGRAM_BOT_TOKEN=your-telegram-bot-token   # optional, the app works without it
+
+# How far (km, straight line) a supplier can be from the company that needs the part. Default 50.
+MATCH_RADIUS_KM=50
 
 # Company approval. New companies wait for an admin decision before they can use the app.
 ADMIN_USERNAME=choose-an-admin-username      # hidden admin page at /admin/login (not linked in the UI)
@@ -259,7 +263,7 @@ Telegram bot commands: `/start <unitId>` and `/link <unitId>` (connect a unit), 
 <summary><b>Repository structure</b></summary>
 
 ```text
-junction-/
+NextBay/
 ├── assets/                  # logo and screenshots
 ├── client/                  # React + Vite frontend (Vercel)
 │   ├── vercel.json          # forwards /api/* to the backend
@@ -268,7 +272,6 @@ junction-/
 │       ├── context/         # AppContext: auth, stock, requests, waves, handovers, loans, SSE
 │       ├── data/            # English and Hindi translations
 │       ├── hooks/           # scroll reveal, landing motion, card morph animations
-│       ├── landing/         # landing-page network map (MapLibre)
 │       ├── lib/             # api.js (HTTP + SSE client), geo, formatting, WebGL checks
 │       ├── pages/           # Landing, Login, Signup, Overview, Notifications, Line Down,
 │       │                    # Incoming, Stock, Handover, Loans, Monitor
@@ -289,8 +292,8 @@ junction-/
 ## What's next
 
 - **WhatsApp alerts** to replace Telegram in production, where dealers already work.
-- **Business verification** of units (GSTIN check and admin approval) before they can list or request parts.
-- **More clusters** beyond Nagpur, using the same matching and wave engine.
+- **Paid GSTIN lookup** to read a company's legal name and address straight from the GST registry.
+- **A street-level map** for the control room, using the company's real location instead of the schematic grid.
 
 ## Limitations
 
