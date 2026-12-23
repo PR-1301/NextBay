@@ -37,6 +37,10 @@ export function approvalView(row, now = new Date()) {
     regType: row.reg_type || null,
     regNumber: row.reg_number || null,
     email: row.email || null,
+    addressLine: row.address_line || null,
+    city: row.city || null,
+    state: row.state || null,
+    pincode: row.pincode || null,
   };
 }
 

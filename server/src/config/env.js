@@ -30,6 +30,10 @@ export const env = {
   groqVisionModel: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
   groqTextModel: process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
+  // Only changed by tests, which run against a fake Telegram on this computer.
+  telegramApiBase: (process.env.TELEGRAM_API_BASE || "https://api.telegram.org").replace(/\/+$/, ""),
+  // Each visitor's private demo companies are deleted after this many hours.
+  demoHours: 24,
   // How far (km, straight line) a supplier can be from the company that needs the part
   matchRadiusKm: Number(process.env.MATCH_RADIUS_KM) > 0 ? Number(process.env.MATCH_RADIUS_KM) : 50,
   // Company approval: hidden admin account, created/updated at server start when both are set

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { env } from "../config/env.js";
 import { pool, query } from "../db/pool.js";
 import { emitUnitEvent } from "./eventBus.js";
+import { graphName, identifyRequest, identifyStock } from "./compatibility.js";
 import { classifyMatchTier } from "./matcher.js";
 import {
   sendHandoverCompletedNotification,
@@ -10,8 +11,17 @@ import {
   sendPickupCodeToRequester,
 } from "./telegramBot.js";
 
-const BASELINE_WAIT_MIN = 240;
 const MAX_WRONG_ATTEMPTS = 3;
+
+/**
+ * Rupees saved, only when the company told us how long the part normally takes to arrive and what an
+ * hour of downtime costs. Otherwise null: an unknown saving is not zero, and it is not an average.
+ */
+export function savedRupees({ usualWaitMin, downtimeMin, hourlyCost, solvedByPart = true }) {
+  if (!solvedByPart) return 0;
+  if (!usualWaitMin || !(Number(hourlyCost) > 0)) return null;
+  return Math.round((Math.max(0, usualWaitMin - downtimeMin) / 60) * Number(hourlyCost));
+}
 
 export function hashPickupCode(code) {
   return crypto.createHmac("sha256", env.jwtSecret).update(String(code).trim()).digest("hex");
@@ -44,6 +54,8 @@ export function sanitizeHandover(row) {
     costSaved: rest.cost_saved,
     verifiedAt: rest.verified_at,
     completedAt: rest.completed_at,
+    usualWaitMin: rest.usual_wait_min ?? null,
+    partFit: rest.part_fit ?? null,
     createdAt: rest.created_at,
     partName: rest.part_name || rest.raw_query || "Spare Part",
     holderUnit: rest.holder_company_name
@@ -86,6 +98,7 @@ export async function acceptRequestOffer({
 
   const client = await pool.connect();
   let result;
+  let closedAlerts = [];
 
   try {
     await client.query("BEGIN");
@@ -200,7 +213,8 @@ export async function acceptRequestOffer({
     const termType = offered.type === "sell" || offered.type === "lend" ? offered.type : defaultType;
     const resolvedTerms = {
       type: termType,
-      price: Number((termType === "lend" ? offered.fallbackPrice ?? offered.price : offered.price) ?? 0),
+      // null = not agreed yet. The app says "agree at pickup" instead of showing a price of 0.
+      price: (termType === "lend" ? offered.fallbackPrice ?? offered.price : offered.price) ?? null,
       lendingFee: Number(offered.lendingFee ?? 0),
       returnDays: Number(offered.returnDays ?? 7),
     };
@@ -223,15 +237,18 @@ export async function acceptRequestOffer({
     );
 
     await client.query(
-      `UPDATE requests SET status = 'confirmed', confirmed_at = NOW() WHERE id = $1`,
+      `UPDATE requests SET status = 'confirmed', confirmed_at = NOW(), next_wave_at = NULL WHERE id = $1`,
       [requestId]
     );
 
     await client.query(
-      `UPDATE wave_alerts SET status = 'expired'
-       WHERE request_id = $1 AND id <> $2 AND status IN ('sent', 'seen')`,
+      `UPDATE wave_alerts SET status = 'expired', closed_at = NOW()
+       WHERE request_id = $1 AND id <> $2 AND status IN ('sent', 'seen')
+       RETURNING holder_unit_id`,
       [requestId, winningAlert.id]
-    );
+    ).then(({ rows }) => {
+      closedAlerts = rows;
+    });
 
     await client.query("COMMIT");
 
@@ -266,10 +283,9 @@ export async function acceptRequestOffer({
     requester_phone: result.requestRow.requester_phone,
   });
 
-  emitUnitEvent(result.requestRow.requester_unit_id, "handover:created", {
-    handover: sanitized,
-    pickupCode,
-  });
+  // The code itself goes only in the reply to this request, not over the event stream.
+  emitUnitEvent(result.requestRow.requester_unit_id, "handover:created", { handover: sanitized });
+  closedAlerts.forEach((a) => emitUnitEvent(a.holder_unit_id, "alert:incoming", { requestId }));
   emitUnitEvent(result.holderUnit.id, "handover:created", {
     handover: sanitized,
   });
@@ -486,7 +502,8 @@ export async function verifyActiveHandoverFromTelegram({ chatId, code }) {
   });
 }
 
-export async function completeHandover({ handoverId, actorUnitId, solvedByPart = true }) {
+/** Only the company that fitted the part can say. Stored as part_fit: yes | no | other (the line was fixed another way). */
+export async function completeHandover({ handoverId, actorUnitId, solvedByPart = true, partFit = null }) {
   const client = await pool.connect();
   let outcome;
 
@@ -494,9 +511,9 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
     await client.query("BEGIN");
 
     const { rows } = await client.query(
-      `SELECT h.*, r.requester_unit_id, r.raw_query, r.started_at,
-              s.cleaned_name AS stock_cleaned_name,
-              req_u.company_name AS requester_company_name, req_u.hourly_downtime_cost, req_u.telegram_chat_id AS requester_chat_id,
+      `SELECT h.*, r.requester_unit_id, r.raw_query, r.started_at, r.normalized_part_key, r.usual_wait_min AS asked_wait_min,
+              s.cleaned_name AS stock_cleaned_name, s.raw_text, s.cleaned_name, s.category, s.part_code, s.dimensions, s.variant, s.brand,
+              req_u.sandbox_id, req_u.company_name AS requester_company_name, req_u.hourly_downtime_cost, req_u.telegram_chat_id AS requester_chat_id,
               hld_u.company_name AS holder_company_name, hld_u.telegram_chat_id AS holder_chat_id
        FROM handovers h
        JOIN requests r ON r.id = h.request_id
@@ -526,24 +543,49 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
 
     const startedMs = new Date(row.started_at).getTime();
     const downtimeMin = Math.max(1, Math.round((Date.now() - startedMs) / 60000));
-    const hourlyCost = Number(row.hourly_downtime_cost) || 15000;
-    const savedMinutes = solvedByPart ? Math.max(0, BASELINE_WAIT_MIN - downtimeMin) : 0;
-    const costSaved = Math.round((savedMinutes / 60) * hourlyCost);
+    const costSaved = savedRupees({
+      usualWaitMin: row.asked_wait_min,
+      downtimeMin,
+      hourlyCost: row.hourly_downtime_cost,
+      solvedByPart,
+    });
+    const fit = solvedByPart ? "yes" : partFit === "no" && row.status === "handed_over" ? "no" : "other";
 
     const { rows: updatedHandovers } = await client.query(
       `UPDATE handovers
        SET status = 'line_running',
            downtime_min = $1,
            cost_saved = $2,
+           usual_wait_min = $4,
+           part_fit = $5,
            completed_at = NOW()
        WHERE id = $3
        RETURNING *`,
-      [downtimeMin, costSaved, handoverId]
+      [downtimeMin, costSaved, handoverId, row.asked_wait_min, fit]
     );
+
+    // A swap that worked (or did not) becomes evidence for the next company. Demo swaps are not evidence.
+    if (fit !== "other" && row.stock_item_id && !row.sandbox_id) {
+      const want = identifyRequest(row.raw_query, row.normalized_part_key || {}).identity;
+      const have = identifyStock(row).identity;
+      const names = [graphName(want), graphName(have)];
+      if (names[0] && names[1] && names[0] !== names[1]) {
+        const [a, b] = names.sort();
+        await client.query(
+          `INSERT INTO part_links (category, part_a, part_b, relation, condition, source_title, confirmed_count, not_fit_count, last_confirmed_at)
+           VALUES ($1, $2, $3, 'reported', NULL, 'Reported by a company on NextBay', $4, $5, CASE WHEN $4 = 1 THEN NOW() END)
+           ON CONFLICT (part_a, part_b) DO UPDATE
+           SET confirmed_count = part_links.confirmed_count + $4,
+               not_fit_count = part_links.not_fit_count + $5,
+               last_confirmed_at = CASE WHEN $4 = 1 THEN NOW() ELSE part_links.last_confirmed_at END`,
+          [have.category, a, b, fit === "yes" ? 1 : 0, fit === "no" ? 1 : 0]
+        );
+      }
+    }
 
     await client.query(
       `UPDATE requests
-       SET status = 'line_running', resolved_at = NOW()
+       SET status = 'line_running', resolved_at = NOW(), next_wave_at = NULL
        WHERE id = $1`,
       [row.request_id]
     );
@@ -608,6 +650,7 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
       loan: loanRow,
       downtimeMin,
       costSaved,
+      fit,
       requesterUnitId: row.requester_unit_id,
       holderUnitId: row.winning_holder_id,
       requesterChatId: row.requester_chat_id,
@@ -641,6 +684,7 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
       partName: outcome.partName,
       downtimeMin: outcome.downtimeMin,
       costSaved: outcome.costSaved,
+      fit: outcome.fit,
       isRequester: true,
     }).catch((err) => console.warn("[handover] Telegram complete notify failed:", err.message));
   }
@@ -650,6 +694,7 @@ export async function completeHandover({ handoverId, actorUnitId, solvedByPart =
       partName: outcome.partName,
       downtimeMin: outcome.downtimeMin,
       costSaved: outcome.costSaved,
+      fit: outcome.fit,
       isRequester: false,
     }).catch((err) => console.warn("[handover] Telegram complete notify failed:", err.message));
   }
@@ -721,17 +766,24 @@ export async function cancelHandover({ handoverId, actorUnitId }) {
     }
     await client.query(`DELETE FROM handovers WHERE id = $1`, [handoverId]);
     if (actorUnitId === row.requester_unit_id) {
-      await client.query(`UPDATE requests SET status = 'cancelled' WHERE id = $1`, [row.request_id]);
+      await client.query(`UPDATE requests SET status = 'cancelled', next_wave_at = NULL WHERE id = $1`, [row.request_id]);
     } else {
       // The supplier backed out: the line is still down, so the request opens again.
-      await client.query(`UPDATE requests SET status = 'matched', confirmed_at = NULL WHERE id = $1`, [row.request_id]);
+      // The search timer starts again, and suppliers who were already exhausted get another pass.
       await client.query(
-        `UPDATE wave_alerts SET status = 'no', responded_at = NOW() WHERE request_id = $1 AND holder_unit_id = $2`,
+        `UPDATE requests SET status = 'matched', confirmed_at = NULL, next_wave_at = NOW() + INTERVAL '5 minutes',
+                search_stage = CASE WHEN search_stage = 'exhausted' THEN 'matching' ELSE search_stage END
+         WHERE id = $1`,
+        [row.request_id]
+      );
+      // withdrawn_at counts against this supplier when the next request is ranked.
+      await client.query(
+        `UPDATE wave_alerts SET status = 'no', withdrawn_at = NOW() WHERE request_id = $1 AND holder_unit_id = $2`,
         [row.request_id, row.winning_holder_id]
       );
       // Accepting the offer closed everyone else's alert. Open those again so they can still reply.
       ({ rows: askedAgain } = await client.query(
-        `UPDATE wave_alerts SET status = 'sent', responded_at = NULL
+        `UPDATE wave_alerts SET status = 'sent', closed_at = NULL
          WHERE request_id = $1 AND status = 'expired'
          RETURNING holder_unit_id`,
         [row.request_id]
@@ -747,5 +799,9 @@ export async function cancelHandover({ handoverId, actorUnitId }) {
   emitUnitEvent(row.requester_unit_id, "handover:cancelled", { handoverId });
   emitUnitEvent(row.winning_holder_id, "handover:cancelled", { handoverId });
   askedAgain.forEach((a) => emitUnitEvent(a.holder_unit_id, "alert:incoming", { requestId: row.request_id }));
+  if (actorUnitId !== row.requester_unit_id) {
+    const { advanceIfNobodyLeft } = await import("./waveService.js");
+    await advanceIfNobodyLeft(row.request_id);
+  }
   return { cancelled: true };
 }

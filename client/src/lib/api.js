@@ -16,9 +16,10 @@ function unreachable() {
   return err;
 }
 
-async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
+/** With a token (split-screen demo) the call is made as that company and the browser's own session is left alone. */
+async function apiFetch(path, { method = "GET", body, headers = {}, token = null, keepSession = false } = {}) {
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-  const finalHeaders = { ...headers };
+  const finalHeaders = { ...headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 
   if (!isFormData && body !== undefined && !finalHeaders["Content-Type"]) {
     finalHeaders["Content-Type"] = "application/json";
@@ -28,7 +29,7 @@ async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
-      credentials: "include",
+      credentials: token && !keepSession ? "omit" : "include",
       headers: finalHeaders,
       body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -55,7 +56,7 @@ async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
       throw unreachable();
     }
     // Sign-in and admin calls have their own handling; anything else with 401 means the session ended.
-    if (typeof window !== "undefined" && !path.startsWith("/api/admin") && !path.startsWith("/api/auth/login")) {
+    if (typeof window !== "undefined" && !token && !path.startsWith("/api/admin") && !path.startsWith("/api/auth/login")) {
       if (res.status === 401) window.dispatchEvent(new CustomEvent("nextbay:session-expired"));
       if (res.status === 403 && data?.code === "APPROVAL_REQUIRED") window.dispatchEvent(new CustomEvent("nextbay:approval-changed"));
     }
@@ -104,13 +105,17 @@ export async function compressImageToJpegBase64(file, maxDim = 1600, quality = 0
   }
 }
 
-export const api = {
+const buildApi = (apiFetch) => ({
   health: () => apiFetch("/health"),
 
   // Auth (HttpOnly cookie session)
   login: (payload) => apiFetch("/api/auth/login", { method: "POST", body: payload }),
   signup: (payload) => apiFetch("/api/auth/signup", { method: "POST", body: payload }),
-  demoLogin: (payload) => apiFetch("/api/auth/demo", { method: "POST", body: payload }),
+  demoStart: () => apiFetch("/api/demo/start", { method: "POST", body: {} }),
+  demoLogin: (signInAs) => apiFetch("/api/demo/start", { method: "POST", body: { signInAs } }),
+  /** Signs this browser in as one company of the demo it already has. */
+  demoSwitch: (to) => apiFetch("/api/demo/switch", { method: "POST", body: { to }, keepSession: true }),
+  plainSearch: (q) => apiFetch(`/api/demo/plain-search?q=${encodeURIComponent(q)}`),
   logout: () => apiFetch("/api/auth/logout", { method: "POST" }),
   getMe: () => apiFetch("/api/auth/me"),
   changePassword: (payload) => apiFetch("/api/auth/password", { method: "POST", body: payload }),
@@ -122,11 +127,9 @@ export const api = {
     form.append("document", file);
     return apiFetch("/api/auth/verification/document", { method: "POST", body: form });
   },
-  resubmitVerification: ({ regType, regNumber, email, file }) => {
+  resubmitVerification: ({ file, ...fields }) => {
     const form = new FormData();
-    form.append("regType", regType);
-    form.append("regNumber", regNumber);
-    if (email) form.append("email", email);
+    for (const [name, value] of Object.entries(fields)) if (value) form.append(name, value);
     if (file) form.append("document", file);
     return apiFetch("/api/auth/verification/resubmit", { method: "POST", body: form });
   },
@@ -139,6 +142,7 @@ export const api = {
     apiFetch(`/api/admin/companies?status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`),
   adminCompany: (id) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}`),
   adminApprove: (id) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  adminSetLocation: (id, { lat, lng }) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}/location`, { method: "POST", body: { lat, lng } }),
   adminDeny: (id, reason) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}/deny`, { method: "POST", body: { reason } }),
 
   // Stock
@@ -162,7 +166,10 @@ export const api = {
   createRequest: (payload) => apiFetch("/api/requests", { method: "POST", body: payload }),
   getRequests: () => apiFetch("/api/requests"),
   getActiveRequest: () => apiFetch("/api/requests/active"),
-  previewPart: (q) => apiFetch(`/api/requests/preview?q=${encodeURIComponent(q)}`),
+  previewPart: (q, attrs = {}) =>
+    apiFetch(`/api/requests/preview?q=${encodeURIComponent(q)}&attrs=${encodeURIComponent(JSON.stringify(attrs))}`),
+  readPartPhoto: ({ base64, mimeType = "image/jpeg" }) =>
+    apiFetch("/api/requests/photo", { method: "POST", body: { imageBase64: base64, mimeType } }),
   cancelRequest: (id) => apiFetch(`/api/requests/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   getRequest: (id) => apiFetch(`/api/requests/${encodeURIComponent(id)}`),
   dispatchWave: (requestId, payload) =>
@@ -172,6 +179,7 @@ export const api = {
 
   // Alerts & Telegram Link
   getTelegramLink: () => apiFetch("/api/alerts/telegram-link"),
+  setAlertLanguage: (language) => apiFetch("/api/alerts/language", { method: "POST", body: { language } }),
   getIncomingAlerts: () => apiFetch("/api/alerts/incoming"),
   respondToAlert: (alertId, payload) =>
     apiFetch(`/api/alerts/${encodeURIComponent(alertId)}/respond`, { method: "POST", body: payload }),
@@ -180,10 +188,10 @@ export const api = {
   getHandovers: () => apiFetch("/api/handovers"),
   verifyHandover: (handoverId, code) =>
     apiFetch(`/api/handovers/${encodeURIComponent(handoverId)}/verify`, { method: "POST", body: { code } }),
-  completeHandover: (handoverId, solvedByPart = true) =>
+  completeHandover: (handoverId, solvedByPart = true, partFit = null) =>
     apiFetch(`/api/handovers/${encodeURIComponent(handoverId)}/complete`, {
       method: "POST",
-      body: { solvedByPart },
+      body: { solvedByPart, partFit },
     }),
 
   regeneratePickupCode: (handoverId) =>
@@ -194,13 +202,26 @@ export const api = {
   // Loans & Metrics
   disputeLoan: (loanId, reason) =>
     apiFetch(`/api/loans/${encodeURIComponent(loanId)}/dispute`, { method: "POST", body: { reason } }),
+  proposeSettlement: (loanId, resolution) =>
+    apiFetch(`/api/loans/${encodeURIComponent(loanId)}/dispute/propose`, { method: "POST", body: { resolution } }),
+  acceptSettlement: (loanId) => apiFetch(`/api/loans/${encodeURIComponent(loanId)}/dispute/accept`, { method: "POST" }),
   getLoans: (direction = "all") => apiFetch(`/api/loans?direction=${encodeURIComponent(direction)}`),
   returnLoan: (loanId) => apiFetch(`/api/loans/${encodeURIComponent(loanId)}/return`, { method: "POST" }),
   settleLoan: (loanId, payload = {}) =>
     apiFetch(`/api/loans/${encodeURIComponent(loanId)}/settle`, { method: "POST", body: payload }),
   getClusterMetrics: (clusterId = "") =>
     apiFetch(clusterId ? `/api/metrics/cluster?clusterId=${encodeURIComponent(clusterId)}` : "/api/metrics/cluster"),
-};
+
+  // Spare risk
+  getRisk: () => apiFetch("/api/risk"),
+  addCriticalPart: (payload) => apiFetch("/api/risk/parts", { method: "POST", body: payload }),
+  removeCriticalPart: (id) => apiFetch(`/api/risk/parts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+});
+
+export const api = buildApi(apiFetch);
+
+/** The same calls, made as the company that owns this token. */
+export const apiFor = (token) => buildApi((path, options = {}) => apiFetch(path, { ...options, token }));
 
 /**
  * Opens an SSE connection to /api/events using the HttpOnly session cookie.
@@ -212,9 +233,11 @@ export function connectEvents(handlers = {}) {
   const url = `${API_BASE}/api/events`;
   const eventNames = [
     "connected",
+    "approval:changed",
     "alert:incoming",
     "wave:dispatched",
     "wave:updated",
+    "wave:exhausted",
     "handover:created",
     "handover:verified",
     "handover:completed",

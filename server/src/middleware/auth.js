@@ -40,15 +40,13 @@ export function parseCookies(cookieHeader = "") {
 }
 
 export function extractAuthToken(req) {
-  const cookies = parseCookies(req.headers.cookie || "");
-  if (cookies[AUTH_COOKIE_NAME]) {
-    return cookies[AUTH_COOKIE_NAME];
-  }
+  // An explicit header wins: the split-screen demo acts as several companies next to a signed-in one.
   const header = req.headers.authorization || "";
-  if (header.startsWith("Bearer ")) {
+  if (header.startsWith("Bearer ") && header.length > 7) {
     return header.slice(7).trim();
   }
-  return null;
+  const cookies = parseCookies(req.headers.cookie || "");
+  return cookies[AUTH_COOKIE_NAME] || null;
 }
 
 export function setAuthCookie(res, token, { rememberMe = true } = {}) {
@@ -73,7 +71,7 @@ export function clearAuthCookie(res) {
   });
 }
 
-export function signAuthToken(user) {
+export function signAuthToken(user, expiresIn = "7d") {
   return jwt.sign(
     {
       sub: user.id,
@@ -81,7 +79,7 @@ export function signAuthToken(user) {
       name: user.name,
     },
     env.jwtSecret,
-    { expiresIn: "7d" }
+    { expiresIn }
   );
 }
 

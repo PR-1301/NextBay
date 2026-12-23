@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   MapPin,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { MOCK_HOLDERS } from "../data/mockData";
-import { fmt } from "../lib/format";
+import { fmt, formatINR } from "../lib/format";
 
 function HandoverList({ handovers, activeId, onSelect, f }) {
   const label = { awaiting_pickup: f.statusAwaiting, handed_over: f.statusHandedOver, line_running: f.statusRunning };
@@ -61,6 +62,7 @@ export function HandoverPage() {
   } = useApp();
   const navigate = useNavigate();
   const f = t.flow;
+  const u = t.up.handover;
 
   const [codeInput, setCodeInput] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -109,6 +111,7 @@ export function HandoverPage() {
 
   const demo = authMode === "demo";
   const isHolder = activeHandover.role === "holder";
+  const misfit = activeHandover.partFit === "no";
   const other = isHolder ? activeHandover.requester : activeHandover.holder;
   const hasLocation = activeHandover.holder.lat != null && activeHandover.holder.lng != null;
 
@@ -161,6 +164,17 @@ export function HandoverPage() {
               {other.unitName}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px", fontSize: "0.86rem", color: "var(--text-secondary)" }}>
+              {activeHandover.terms?.type === "sell" && (
+                <span>
+                  {u.price}: <b>{activeHandover.terms.price ? formatINR(activeHandover.terms.price) : t.up.priceLater}</b>
+                </span>
+              )}
+              {activeHandover.terms?.type === "lend" && (
+                <span>
+                  {fmt(f.termsLend, { days: activeHandover.terms.returnDays ?? 7 })}
+                  {activeHandover.terms.price ? fmt(t.up.ifKept, { price: activeHandover.terms.price }) : ""}
+                </span>
+              )}
               {other.address && (
                 <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                   <MapPin size={14} color="#F28C28" /> {other.address}
@@ -312,7 +326,11 @@ export function HandoverPage() {
             <button type="button" disabled={busy} onClick={() => run(() => markLineRunning(false))} className="btn-secondary">
               {t.handover.solvedAnotherWay}
             </button>
+            <button type="button" disabled={busy} onClick={() => run(() => markLineRunning(false, "no"))} className="btn-secondary">
+              {u.notFit}
+            </button>
           </div>
+          <p style={{ margin: "12px 0 0", fontSize: "0.78rem", color: "var(--text-secondary)" }}>{u.notFitHelp}</p>
         </div>
       )}
 
@@ -323,18 +341,39 @@ export function HandoverPage() {
           style={{
             borderRadius: "22px",
             padding: "24px",
-            background: "rgba(81, 189, 131, 0.1)",
-            border: "1px solid rgba(81, 189, 131, 0.38)",
+            background: `color-mix(in srgb, ${misfit ? "#f59e0b" : "#51bd83"} 12%, var(--c-field))`,
+            border: `1px solid ${misfit ? "rgba(245, 158, 11, 0.38)" : "rgba(81, 189, 131, 0.38)"}`,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#34d399", fontWeight: 700 }}>
-            <CheckCircle2 size={20} />
-            <span>{t.handover.runningBadge}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", color: misfit ? "var(--c-strong)" : "var(--c-ok-text)", fontWeight: 700 }}>
+            {misfit ? <AlertTriangle size={20} color="#f59e0b" /> : <CheckCircle2 size={20} />}
+            <span>{misfit ? u.notFitClosed : activeHandover.partFit === "other" ? t.handover.solvedAnotherWay : t.handover.runningBadge}</span>
           </div>
-          <h3 className="font-display" style={{ fontSize: "1.5rem", color: "var(--c-strong)", marginTop: "8px" }}>
-            {t.handover.lineDownFor} {activeHandover.downtimeMin ?? "—"} {t.handover.minPartFrom}{" "}
-            {activeHandover.holder.unitName}
-          </h3>
+          {misfit ? (
+            <>
+              <p style={{ margin: "8px 0 14px", color: "var(--text-secondary)" }}>{u.notFitNext}</p>
+              {!isHolder && (
+                <button type="button" className="btn-primary" onClick={() => navigate("/app/line-down")}>
+                  {u.searchAgain}
+                </button>
+              )}
+            </>
+          ) : (
+            <h3 className="font-display" style={{ fontSize: "1.5rem", color: "var(--c-strong)", marginTop: "8px" }}>
+              {t.handover.lineDownFor} {activeHandover.downtimeMin ?? "—"} {t.handover.minPartFrom}{" "}
+              {activeHandover.holder.unitName}
+            </h3>
+          )}
+
+          {activeHandover.costSaved > 0 ? (
+            <div className="saved-box">
+              <small>{u.saved}</small>
+              <b className="font-display">{formatINR(Math.round(activeHandover.costSaved))}</b>
+              <span>{u.savedHow}</span>
+            </div>
+          ) : (
+            !misfit && !isHolder && activeHandover.usualWaitMin == null && <p className="saved-none">{u.savedNone}</p>
+          )}
 
           <div
             style={{

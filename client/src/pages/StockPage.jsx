@@ -18,6 +18,7 @@ import {
 import { useApp } from "../context/useApp";
 import { SAMPLE_SCAN_ROWS } from "../data/mockData";
 import { api, compressImageToJpegBase64 } from "../lib/api";
+import { useSpeech } from "../hooks/useSpeech";
 import { relativeTime } from "../lib/format";
 import { stockToCsv } from "../lib/csv";
 
@@ -66,7 +67,6 @@ export function StockPage() {
     link.click();
     URL.revokeObjectURL(url);
   };
-  const [listening, setListening] = useState(false);
 
   // Scan Register Modal state
   const [scanOpen, setScanOpen] = useState(false);
@@ -109,31 +109,7 @@ export function StockPage() {
     }
   };
 
-  const [voiceError, setVoiceError] = useState("");
-  const SpeechRecognition =
-    typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
-
-  const triggerVoiceSearch = () => {
-    if (!SpeechRecognition || listening) return;
-    const rec = new SpeechRecognition();
-    rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (e) => {
-      const heard = e.results?.[0]?.[0]?.transcript?.trim();
-      if (heard) setQuery(heard.replace(/[.?!।]+$/, ""));
-    };
-    rec.onerror = () => setVoiceError(t.flow.voiceError);
-    rec.onend = () => setListening(false);
-    setVoiceError("");
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-      setVoiceError(t.flow.voiceError);
-    }
-  };
+  const { supported: canSpeak, listening, failed: voiceFailed, listen } = useSpeech(lang, setQuery);
 
   const startSimulatedScan = () => {
     setScanStep("scanning");
@@ -342,10 +318,10 @@ export function StockPage() {
             }}
           />
         </div>
-        {SpeechRecognition && (
+        {canSpeak && (
         <button
           type="button"
-          onClick={triggerVoiceSearch}
+          onClick={listen}
           className="btn-secondary"
           style={{
             padding: "0 16px",
@@ -360,9 +336,9 @@ export function StockPage() {
         </button>
         )}
       </div>
-      {(listening || voiceError) && (
-        <div role="status" style={{ fontSize: "0.8rem", color: voiceError ? "#e06060" : "var(--text-secondary)" }}>
-          {listening ? t.flow.listening : voiceError}
+      {(listening || voiceFailed) && (
+        <div role="status" style={{ fontSize: "0.8rem", color: voiceFailed ? "#e06060" : "var(--text-secondary)" }}>
+          {listening ? t.flow.listening : t.flow.voiceError}
         </div>
       )}
 

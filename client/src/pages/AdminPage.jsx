@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, Check, CheckCircle2, ExternalLink, Loader2, LogOut, Search, ShieldCheck, X, XCircle, AlertTriangle, MinusCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, ExternalLink, Loader2, LogOut, MapPin, Search, ShieldCheck, X, XCircle, AlertTriangle, MinusCircle } from "lucide-react";
+import { LeafletMap } from "../components/LeafletMap";
 import { api } from "../lib/api";
 import { useApp } from "../context/useApp";
 import { Brand, LangToggle, ThemeToggle } from "../site/SiteChrome";
@@ -15,6 +16,71 @@ function StatusIcon({ status }) {
   if (status === "fail") return <XCircle size={16} className="is-fail" />;
   if (status === "warn") return <AlertTriangle size={16} className="is-warn" />;
   return <MinusCircle size={16} className="is-skip" />;
+}
+
+/** Where the company is on the map. The admin can place it by hand. */
+function CompanyLocation({ company: c, a, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const placed = c.lat != null && c.lng != null;
+  const note = !placed ? a.locationMissing : { area: a.locationArea, admin: a.locationAdmin }[c.geoPrecision] || a.locationFound;
+
+  const close = () => {
+    setOpen(false);
+    setPin(null);
+    setError("");
+  };
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api.adminSetLocation(c.id, pin);
+      await onSaved();
+      close();
+    } catch (err) {
+      setError(err?.message || a.loadFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h3>{a.locationTitle}</h3>
+      <p className={placed ? "adm-muted" : "adm-error"}>{note}</p>
+      {open ? (
+        <div className="adm-place">
+          <p className="adm-muted">{a.locationHint}</p>
+          <LeafletMap
+            pickerMode
+            center={placed ? [c.lat, c.lng] : [22.5, 79]}
+            zoom={placed ? 14 : 4}
+            height="320px"
+            onPickLocation={(lat, lng) => setPin({ lat, lng })}
+          />
+          {error && <span className="adm-error" role="alert">{error}</span>}
+          <div className="adm-row">
+            <button type="button" className="sx-btn sx-btn--primary" disabled={!pin || busy} onClick={save}>
+              {busy ? <Loader2 size={15} className="spin-precision" /> : <Check size={15} />}
+              <span>{a.locationSave}</span>
+            </button>
+            <button type="button" className="sx-btn sx-btn--ghost" onClick={close}>
+              {a.cancel}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="adm-row">
+          <button type="button" className="sx-btn sx-btn--ghost" onClick={() => setOpen(true)}>
+            <MapPin size={15} />
+            <span>{placed ? a.locationMove : a.locationSet}</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
 }
 
 function CompanyDetail({ id, a, onChanged }) {
@@ -108,6 +174,8 @@ function CompanyDetail({ id, a, onChanged }) {
         </ul>
       )}
 
+      <CompanyLocation company={c} a={a} onSaved={load} />
+
       <h3>{a.documentTitle}</h3>
       {data.documentUrl ? (
         <div className="adm-doc">
@@ -152,7 +220,7 @@ function CompanyDetail({ id, a, onChanged }) {
       ) : (
         <div className="adm-row">
           {c.approvalStatus !== "approved" && (
-            <button type="button" className="sx-btn sx-btn--primary" disabled={busy === "approve"} onClick={() => decide("approve")}>
+            <button type="button" className="sx-btn sx-btn--primary" disabled={busy === "approve" || c.lat == null || c.lng == null} onClick={() => decide("approve")}>
               {busy === "approve" ? <Loader2 size={15} className="spin-precision" /> : <Check size={15} />}
               <span>{a.approve}</span>
             </button>
@@ -172,7 +240,7 @@ function CompanyDetail({ id, a, onChanged }) {
           <ul className="adm-history">
             {data.history.map((h, i) => (
               <li key={i}>
-                <b>{h.action.replace("_", " ")}</b> <span>{h.actor || ""}</span> <time>{new Date(h.at).toLocaleString("en-IN")}</time>
+                <b>{h.action.replaceAll("_", " ")}</b> <span>{h.actor || ""}</span> <time>{new Date(h.at).toLocaleString("en-IN")}</time>
                 {h.reason && <em>{h.reason}</em>}
               </li>
             ))}

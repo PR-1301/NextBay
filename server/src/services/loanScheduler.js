@@ -24,6 +24,8 @@ export async function processLoanStatusesAndReminders() {
      WHERE status IN ('open', 'due_soon')
        AND due_date IS NOT NULL
        AND due_date < NOW()
+       -- While the two companies are sorting out a dispute, nobody loses trust points for it.
+       AND (disputed_at IS NULL OR dispute_resolved_at IS NOT NULL)
      RETURNING id, borrower_unit_id`
   );
 

@@ -42,7 +42,7 @@ const MAX_PASSWORD = 128;
 // Compared against when a login names an unknown user, so both paths cost the same.
 const DUMMY_HASH = hashPassword("not-a-real-password");
 
-function formatAuthResponse(row) {
+export function formatAuthResponse(row) {
   return {
     user: {
       id: row.user_id,
@@ -70,13 +70,14 @@ function formatAuthResponse(row) {
   };
 }
 
-const AUTH_SELECT = `
+export const AUTH_SELECT = `
   SELECT u.id AS user_id, u.name AS user_name, u.username, u.password_hash, u.is_demo,
          un.id AS unit_id, un.company_name, un.name AS unit_name, un.unit_type,
          un.cluster_id, un.lat, un.lng, un.address, un.phone,
          un.trust_score, un.credits, un.hourly_downtime_cost, un.machines,
          un.approval_status, un.decision_reason, un.reapply_after, un.reapply_count,
-         un.doc_path, un.auto_checks, un.reg_type, un.reg_number, un.email
+         un.doc_path, un.auto_checks, un.reg_type, un.reg_number, un.email,
+         un.address_line, un.city, un.state, un.pincode
   FROM users u
   JOIN units un ON un.id = u.unit_id
 `;
@@ -310,55 +311,6 @@ router.post("/login", async (req, res, next) => {
   }
 });
 
-// POST /api/auth/demo — explicit demo quick-switch (strictly restricted to seeded is_demo=TRUE accounts)
-router.post("/demo", async (req, res, next) => {
-  try {
-    if (!env.enableDemoAuth) {
-      return res.status(403).json({ error: "Demo authentication is disabled" });
-    }
-
-    const { unitId, unitType, role } = req.body || {};
-    const resolvedType = unitType || role;
-
-    if (!unitId && !resolvedType) {
-      return res.status(400).json({ error: "Provide unitId or unitType" });
-    }
-    if (resolvedType && !VALID_UNIT_TYPES.includes(resolvedType)) {
-      return res
-        .status(400)
-        .json({ error: `Invalid unitType. Must be one of: ${VALID_UNIT_TYPES.join(", ")}` });
-    }
-
-    let sql = `${AUTH_SELECT} WHERE u.is_demo = TRUE`;
-    const params = [];
-
-    if (unitId) {
-      sql += " AND u.unit_id = $1 LIMIT 1";
-      params.push(unitId);
-    } else {
-      sql += " AND un.unit_type = $1 ORDER BY u.created_at ASC LIMIT 1";
-      params.push(resolvedType);
-    }
-
-    const { rows } = await query(sql, params);
-    if (rows.length === 0) {
-      return res.status(404).json({ error: "No demo account found for that unit" });
-    }
-
-    const payload = formatAuthResponse(rows[0]);
-    const token = signAuthToken({
-      id: payload.user.id,
-      unit_id: payload.user.unitId,
-      name: payload.user.name,
-    });
-    setAuthCookie(res, token);
-
-    return res.json(payload);
-  } catch (err) {
-    return next(err);
-  }
-});
-
 // POST /api/auth/logout — clear HttpOnly session cookie
 router.post("/logout", (_req, res) => {
   clearAuthCookie(res);
@@ -486,14 +438,50 @@ router.post("/verification/resubmit", requireAuth, documentUpload.single("docume
       return res.status(409).json({ error: "This registration number is already registered." });
     }
 
+    const companyName = req.body?.companyName === undefined ? unit.company_name : String(req.body.companyName).trim();
+    if (!companyName || companyName.length > 120) return res.status(400).json({ error: "Enter the company name (up to 120 characters)." });
+
+    // Looked up again only if it changed or was never found, so a place set by an admin is kept.
+    let place = null;
+    if (["addressLine", "city", "state", "pincode"].some((k) => req.body?.[k] !== undefined)) {
+      const checked = validateAddressFields({
+        addressLine: req.body.addressLine ?? unit.address_line,
+        city: req.body.city ?? unit.city,
+        state: req.body.state ?? unit.state,
+        pincode: req.body.pincode ?? unit.pincode,
+      });
+      if (!checked.ok) return res.status(400).json({ error: checked.reason });
+      const a = checked.value;
+      const same = a.addressLine === unit.address_line && a.city === unit.city && a.state === unit.state && a.pincode === unit.pincode;
+      if (!same || unit.lat === null) {
+        const verified = await verifyAddress(a);
+        if (verified.rejected) return res.status(400).json({ error: verified.rejected });
+        place = { ...a, ...verified };
+      }
+    }
+
     const upload = req.file ? await processDocumentUpload(unit.id, req.file) : null;
 
-    await query(
+    // The status check makes a double click count once.
+    const { rowCount } = await query(
       `UPDATE units SET approval_status = 'pending', reg_type = $2, reg_number = $3, email = $4,
+              name = CASE WHEN name = company_name THEN $5 ELSE name END, company_name = $5,
               reapply_count = reapply_count + 1, reapply_after = NULL, submitted_at = NOW()
-       WHERE id = $1`,
-      [unit.id, regType, registration.value, email]
+       WHERE id = $1 AND approval_status = 'denied'`,
+      [unit.id, regType, registration.value, email, companyName]
     );
+    if (rowCount === 0) return res.status(409).json({ error: "This request was already sent." });
+    if (place) {
+      await query(
+        `UPDATE units SET address = $2, address_line = $3, city = $4, state = $5, district = $6, pincode = $7,
+                cluster_id = $8, lat = $9, lng = $10, geo_precision = $11, address_check = $12::jsonb
+         WHERE id = $1`,
+        [
+          unit.id, formatAddress(place), place.addressLine, place.city, place.state, place.district, place.pincode,
+          place.clusterId, place.lat, place.lng, place.geoPrecision, JSON.stringify(place.check),
+        ]
+      );
+    }
     await logVerification(unit.id, "resubmitted", req.auth.name || "company");
     invalidateApprovalCache(unit.id);
     await refreshChecks(unit.id, { upload });

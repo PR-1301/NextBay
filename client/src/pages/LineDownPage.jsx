@@ -1,20 +1,23 @@
 import { useCardMorph } from "../hooks/useCardMorph";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Camera, Check, Clock, Info, MapPin, Radio, ShieldCheck, Wrench, SearchX } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, Check, Clock, ExternalLink, Info, MapPin, Mic, Radio, ShieldCheck, Wrench, SearchX } from "lucide-react";
 import { LeafletMap } from "../components/LeafletMap";
+import { NearMisses, PartQuestion, Reasons, TierTag } from "../components/MatchParts";
 import { PartSearch } from "../components/PartSearch";
 import { useApp } from "../context/useApp";
 import { useNow } from "../hooks/useNow";
+import { useSpeech } from "../hooks/useSpeech";
 import { api, compressImageToJpegBase64 } from "../lib/api";
 import { fmt } from "../lib/format";
+import { buyLinks, identityText, replyText, TIER_COLORS } from "../lib/parts";
 
 export function LineDownPage() {
   const {
     user,
     authMode,
     t,
-    stock,
+    lang,
     activeRequest,
     startLineDown,
     cancelRequest,
@@ -25,6 +28,7 @@ export function LineDownPage() {
   } = useApp();
   const navigate = useNavigate();
   const f = t.flow;
+  const u = t.up;
 
   // null = follow the data: show the open request if there is one (also after a refresh).
   const [chosenView, setView] = useState(null); // 'trigger' | 'describe' | 'matching' | 'matches'
@@ -50,7 +54,21 @@ export function LineDownPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [photoStatus, setPhotoStatus] = useState("");
-  const [preview, setPreview] = useState({ query: "", text: "" });
+  const [preview, setPreview] = useState({ key: "", text: "", question: null });
+  // Answers to NextBay's questions about the part, and the text they belong to.
+  const [answers, setAnswers] = useState({ query: "", attrs: {}, skipped: false });
+  const waitKey = `nextbay-wait-${user?.unit?.id}`;
+  const [usualWait, setUsualWait] = useState(() => {
+    try {
+      return localStorage.getItem(waitKey) || "";
+    } catch {
+      return "";
+    }
+  });
+  const speech = useSpeech(lang, (text) => {
+    setInputMode("type");
+    setQueryText(text);
+  });
   const now = useNow(1000);
 
   const holders = activeRequest?.holders || [];
@@ -61,47 +79,34 @@ export function LineDownPage() {
   const countdown = waveState.expiresAt ? Math.max(0, Math.round((waveState.expiresAt - now) / 1000)) : null;
 
   const trimmedQuery = queryText.trim();
+  const attrs = answers.query === trimmedQuery ? answers.attrs : {};
+  const attrsKey = JSON.stringify(attrs);
+  const previewKey = `${trimmedQuery}|${attrsKey}`;
   useEffect(() => {
     if (!trimmedQuery || authMode !== "live") return;
     let stale = false;
     const timer = setTimeout(() => {
       api
-        .previewPart(trimmedQuery)
+        .previewPart(trimmedQuery, JSON.parse(attrsKey))
         .then((res) => {
-          if (stale) return;
-          const k = res.partKey || {};
-          setPreview({
-            query: trimmedQuery,
-            text: [res.cleanedName, k.category !== "General" ? k.category : null, k.dimensions]
-              .filter(Boolean)
-              .join(" • "),
-          });
+          if (!stale) setPreview({ key: previewKey, text: identityText(res.understood) || res.cleanedName, question: res.question });
         })
         .catch(() => {
-          if (!stale) setPreview({ query: trimmedQuery, text: trimmedQuery });
+          if (!stale) setPreview({ key: previewKey, text: trimmedQuery, question: null });
         });
     }, 300);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [trimmedQuery, authMode]);
+  }, [trimmedQuery, attrsKey, previewKey, authMode]);
   const previewText = !trimmedQuery
     ? f.understoodPending
-    : authMode === "live" && preview.query === trimmedQuery
+    : authMode === "live" && preview.key === previewKey
       ? preview.text
       : trimmedQuery;
-
-  // Check if unit already has matching part in own stock
-  const firstWord = trimmedQuery.toLowerCase().split(" ")[0];
-  // Very short words ("a", "of") would match almost anything.
-  const ownStockMatch = firstWord.length >= 3
-    ? stock.find(
-        (s) =>
-          (s.cleanedName.toLowerCase().includes(firstWord) ||
-            (s.partKey?.code || "").toLowerCase().includes(firstWord))
-      )
-    : null;
+  const skipped = answers.query === trimmedQuery && answers.skipped;
+  const question = trimmedQuery && preview.key === previewKey && !skipped ? preview.question : null;
 
   const formatSec = (s) => {
     const m = Math.floor(s / 60);
@@ -131,9 +136,8 @@ export function LineDownPage() {
     }
     setPhotoStatus(f.photoReading);
     try {
-      const res = await api.scanStock(await compressImageToJpegBase64(file));
-      const first = res.rows?.[0];
-      const text = first?.cleanedName || first?.rawText;
+      const res = await api.readPartPhoto(await compressImageToJpegBase64(file));
+      const text = res.text;
       if (!text) {
         setPhotoStatus(f.photoNoPart);
         return;
@@ -157,7 +161,7 @@ export function LineDownPage() {
     setView("matching");
     try {
       // A part picked from the suggestions carries its exact key, unless the text was edited since.
-      const partKey =
+      const picked =
         pickedPart?.name === trimmedQuery
           ? {
               category: pickedPart.category || "General",
@@ -167,9 +171,17 @@ export function LineDownPage() {
               brand: pickedPart.brand || "Generic",
             }
           : undefined;
-      await startLineDown({ rawQuery: trimmedQuery, partKey, quantity: qty, machine: machine.trim() });
+      const partKey = Object.keys(attrs).length ? { ...(picked || {}), attrs } : picked;
+      await startLineDown({
+        rawQuery: trimmedQuery,
+        partKey,
+        quantity: qty,
+        machine: machine.trim(),
+        usualWaitMin: usualWait ? Number(usualWait) : null,
+      });
       try {
         localStorage.setItem(machineKey, machine.trim());
+        localStorage.setItem(waitKey, usualWait);
       } catch {
         /* storage unavailable */
       }
@@ -188,6 +200,21 @@ export function LineDownPage() {
       navigate("/app/handover");
     });
 
+  /** An answer given on the results screen runs the search again with that fact. */
+  const answerOnResults = (more) =>
+    run(async () => {
+      const req = activeRequest;
+      await startLineDown({
+        rawQuery: req.rawQuery,
+        partKey: { ...req.partKey, attrs: { ...(req.partKey?.attrs || {}), ...more } },
+        quantity: req.quantity,
+        machine: req.machine,
+        usualWaitMin: req.usualWaitMin ?? null,
+      });
+      setPickedIds(null);
+      setSelectedHolderId(null);
+    });
+
   const handleCancelRequest = () => {
     if (!window.confirm(f.confirmCancelRequest)) return;
     run(async () => {
@@ -198,10 +225,10 @@ export function LineDownPage() {
 
   const describeTerms = (terms) => {
     if (terms?.type === "lend") {
-      const price = terms.fallbackPrice ? ` (₹${terms.fallbackPrice})` : "";
+      const price = terms.fallbackPrice ? fmt(u.ifKept, { price: terms.fallbackPrice }) : "";
       return fmt(f.termsLend, { days: terms.returnDays ?? 7 }) + price;
     }
-    if (terms?.type === "sell") return terms.price ? `${f.termsSell} — ₹${terms.price}` : f.termsSell;
+    if (terms?.type === "sell") return terms.price ? `${f.termsSell}, ₹${terms.price}` : `${f.termsSell}. ${u.priceLater}`;
     return f.termsPending;
   };
 
@@ -338,7 +365,7 @@ export function LineDownPage() {
 
         <form onSubmit={handleConfirmPart} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {inputMode === "type" ? (
-            <div>
+            <div className="speak-row">
               <PartSearch
                 value={queryText}
                 onChange={setQueryText}
@@ -348,6 +375,15 @@ export function LineDownPage() {
                 }}
                 placeholder={f.searchSpares}
               />
+              {speech.supported && (
+                <button type="button" className="btn-secondary" onClick={speech.listen} aria-label={f.speakPart} aria-pressed={speech.listening}>
+                  <Mic size={17} />
+                  <span>{u.speak}</span>
+                </button>
+              )}
+              {(speech.listening || speech.failed) && (
+                <small role="status">{speech.listening ? f.listening : f.voiceError}</small>
+              )}
             </div>
           ) : (
             <label
@@ -365,32 +401,10 @@ export function LineDownPage() {
                 {t.lineDown.photoTitle}
               </div>
               <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                {photoStatus}
+                {photoStatus || u.photoHint}
               </div>
               <input type="file" accept="image/*" hidden onChange={handlePhoto} />
             </label>
-          )}
-
-          {/* Own Stock Warning */}
-          {ownStockMatch && (
-            <div
-              style={{
-                padding: "12px 14px",
-                borderRadius: "12px",
-                background: "rgba(245, 158, 11, 0.12)",
-                border: "1px solid rgba(245, 158, 11, 0.35)",
-                display: "flex",
-                alignItems: "flex-start",
-                gap: "10px",
-                fontSize: "0.84rem",
-                color: "#fde68a",
-              }}
-            >
-              <Info size={17} style={{ flexShrink: 0, marginTop: "2px" }} />
-              <span>
-                {t.lineDown.ownStockPrefix} <strong>{ownStockMatch.cleanedName}</strong>. {t.lineDown.ownStockSuffix}
-              </span>
-            </div>
           )}
 
           {/* Standardized PartKey Preview */}
@@ -412,12 +426,18 @@ export function LineDownPage() {
                 marginBottom: "4px",
               }}
             >
-              {t.lineDown.understood}
+              {u.understoodAs}
             </div>
             <div className="font-mono" style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--c-strong)" }}>
               {previewText}
             </div>
           </div>
+
+          <PartQuestion
+            question={question}
+            onAnswer={(more) => setAnswers({ query: trimmedQuery, attrs: { ...attrs, ...more }, skipped: false })}
+            onSkip={() => setAnswers({ query: trimmedQuery, attrs, skipped: true })}
+          />
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "12px" }}>
             <div>
@@ -468,6 +488,18 @@ export function LineDownPage() {
               </datalist>
             </div>
           </div>
+
+          <label className="wait-field">
+            <span>{u.usualWait}</span>
+            <select value={usualWait} onChange={(e) => setUsualWait(e.target.value)}>
+              {["", "240", "1440", "4320", "10080"].map((v) => (
+                <option key={v} value={v}>
+                  {u.waits[v]}
+                </option>
+              ))}
+            </select>
+            <small>{u.usualWaitHint}</small>
+          </label>
 
           {errorBanner}
 
@@ -522,7 +554,7 @@ export function LineDownPage() {
         </div>
         <div>
           <h2 className="font-display" style={{ fontSize: "1.3rem", color: "var(--c-strong)" }}>
-            {t.lineDown.understood}: {trimmedQuery}
+            {u.understoodAs}: {previewText}
           </h2>
           <p style={{ margin: "6px 0 0", fontSize: "0.86rem", color: "var(--text-secondary)" }}>
             {f.scanning}
@@ -563,6 +595,11 @@ export function LineDownPage() {
           <h1 className="font-display" style={{ fontSize: "1.55rem", color: "var(--c-strong)" }}>
             {t.lineDown.matchesFor} {activeRequest?.partKey?.code || activeRequest?.rawQuery} ({activeRequest?.quantity || 1} pc)
           </h1>
+          {identityText(activeRequest?.understood) && (
+            <p className="understood-line">
+              {u.understoodAs}: <b>{identityText(activeRequest.understood)}</b>
+            </p>
+          )}
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button
@@ -599,7 +636,7 @@ export function LineDownPage() {
               style={{
                 borderRadius: "18px",
                 padding: "16px 20px",
-                background: "rgba(81, 189, 131, 0.12)",
+                background: "color-mix(in srgb, #51bd83 14%, var(--c-field))",
                 border: "1px solid rgba(81, 189, 131, 0.45)",
                 display: "flex",
                 flexWrap: "wrap",
@@ -629,12 +666,41 @@ export function LineDownPage() {
         </div>
       )}
 
+      {activeRequest?.ownStockMatch && !waveState.active && (
+        <div className="note-card is-warn">
+          <Info size={17} aria-hidden="true" />
+          <span>
+            {t.lineDown.ownStockPrefix} <strong>{activeRequest.ownStockMatch.cleanedName}</strong>. {t.lineDown.ownStockSuffix}
+          </span>
+        </div>
+      )}
+
+      {!waveState.active && <PartQuestion question={activeRequest?.question} onAnswer={answerOnResults} disabled={busy} />}
+
+      {waveState.stage === "exhausted" && waveState.responses.length === 0 && (
+        <div className="note-card is-warn is-column" role="status">
+          <b>{u.exhaustedTitle}</b>
+          <span>{u.exhaustedBody}</span>
+          <div className="note-card__links">
+            {buyLinks(activeRequest?.rawQuery || "").map((l) => (
+              <a key={l.site} href={l.url} target="_blank" rel="noreferrer" className="btn-secondary">
+                <ExternalLink size={14} /> {fmt(u.buyNew, { site: l.site })}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
       {holders.length === 0 && !waveState.active && (
         <div className="empty-card" style={{ padding: "18px" }}>
           <span className="empty-card__icon" aria-hidden="true">
             <SearchX size={28} />
           </span>
-          <p>{f.noHolders}</p>
+          <p>{u.askAnywayHelp}</p>
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => run(() => launchWaveAlerts())}>
+            <Radio size={16} />
+            <span>{u.askAnyway}</span>
+          </button>
         </div>
       )}
 
@@ -649,13 +715,15 @@ export function LineDownPage() {
             onSelectHolder={setSelectedHolderId}
             height="320px"
           />
+          {holders.some((h) => !h.revealed) && authMode === "live" && <p className="map-note">{u.approxMap}</p>}
 
           {/* Wave Controls */}
+          {(holders.length > 0 || waveState.active) && (
           <div className="glass-panel" style={{ borderRadius: "18px", padding: "16px", marginTop: "14px" }}>
             {!waveState.active ? (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                 <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-                  {t.lineDown.alertTop} {checkedIds.length} {t.lineDown.holdersFirst}
+                  {u.hiddenNames}
                 </div>
                 <button
                   type="button"
@@ -664,14 +732,14 @@ export function LineDownPage() {
                   className="btn-primary"
                 >
                   <Radio size={16} />
-                  <span>{t.lineDown.sendWave1}</span>
+                  <span>{fmt(u.askSelected, { n: checkedIds.length })}</span>
                 </button>
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                   <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "#F6A75A" }}>
-                    <Radio size={16} /> {t.lineDown.waveActive} {waveState.waveNumber}
+                    <Radio size={16} /> {fmt(u.asking, { n: waveState.asked })}
                   </span>
                   {!waveState.winningHolder && countdown !== null && (
                     <span className="font-mono" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
@@ -681,7 +749,18 @@ export function LineDownPage() {
                 </div>
 
                 {waveState.responses.length === 0 && (
-                  <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>{f.waitingReplies}</div>
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                    {waveState.stage === "exhausted" ? u.exhaustedTitle : f.waitingReplies}
+                    {waveState.askedUnlisted > 0 && ` ${fmt(u.askedUnlisted, { n: waveState.askedUnlisted })}`}
+                  </div>
+                )}
+                {authMode === "live" && waveState.stage !== "exhausted" && !waveState.winningHolder && (
+                  <div className="ask-more">
+                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => run(() => launchWaveAlerts())}>
+                      {u.askMore}
+                    </button>
+                    <small>{u.askMoreHelp}</small>
+                  </div>
                 )}
                 {!waveState.winningHolder && authMode === "demo" && (
                   <button
@@ -696,6 +775,7 @@ export function LineDownPage() {
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Ranked Holder Cards */}
@@ -703,8 +783,7 @@ export function LineDownPage() {
           {holders.map((h, idx) => {
             const isSelected = selectedHolderId === h.id;
             const alertStatus = waveState.statuses[h.id];
-            const matchColor =
-              h.matchType === "Exact" ? "#51BD83" : h.matchType === "Equivalent" ? "#55B9EF" : "#f59e0b";
+            const matchColor = TIER_COLORS[h.matchType] || "#8A96AD";
 
             return (
               <div
@@ -746,28 +825,33 @@ export function LineDownPage() {
                     </div>
                   </div>
 
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: matchColor }}>{h.matchType}</span>
+                  <TierTag tier={h.matchType} />
                 </div>
+
+                <Reasons reasons={h.reasons} link={h.link} />
+
+                {h.rank && (
+                  <div className="holder-eta" title={fmt(u.expectedHelp, { reply: h.rank.replyMin, collect: h.rank.collectMin })}>
+                    <Clock size={14} aria-hidden="true" /> {fmt(u.expected, { n: h.rank.expectedMin })}
+                  </div>
+                )}
 
                 <div
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
                     gap: "12px",
-                    marginTop: "10px",
+                    marginTop: "8px",
                     fontSize: "0.78rem",
-                    color: "var(--text-muted)",
+                    color: "var(--text-secondary)",
                   }}
                 >
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--c-strong)" }}>
-                    <span title={f.etaNote} style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                      <MapPin size={13} color="#F28C28" /> ~{h.travelMin} min {f.etaEst} ({h.distanceKm} km)
-                    </span>
+                  <span title={f.etaNote} style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                    <MapPin size={13} color="#F28C28" /> {Number(h.distanceKm).toFixed(1)} km, ~{h.travelMin} min {f.etaEst}
                   </span>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                    <Clock size={13} /> {h.updatedLabel}
-                  </span>
-                  <span>{h.replyBadge}</span>
+                  <span>{replyText(h, u)}</span>
+                  {h.trustBand && <span>{u.trust[h.trustBand]}</span>}
+                  <span>{h.updatedLabel}</span>
                 </div>
 
                 {alertStatus && (
@@ -779,7 +863,7 @@ export function LineDownPage() {
                         color: alertStatus === "Yes" ? "#51BD83" : "var(--brand-accent)",
                       }}
                     >
-                      {t.lineDown.alertStatus}: {alertStatus}
+                      {t.lineDown.alertStatus}: {t.dash.monitor.status[alertStatus] || alertStatus}
                     </span>
                   </div>
                 )}
@@ -812,6 +896,8 @@ export function LineDownPage() {
               </div>
             );
           })}
+          {activeRequest?.farther > 0 && <p className="map-note">{fmt(u.farther, { n: activeRequest.farther, km: activeRequest.radiusKm })}</p>}
+          <NearMisses items={activeRequest?.nearMisses} />
         </div>
       </div>
 

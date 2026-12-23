@@ -13,9 +13,8 @@ const FULL = {
 };
 
 const replyMinutes = (h) => {
-  if (!h?.isOpen) return null;
-  const m = /(\d+)\s*min/.exec(h.replyBadge || "");
-  return m ? Number(m[1]) : null;
+  if (!h?.isOpen || !h.rank?.alertsSeen) return null;
+  return h.rank.replyMin;
 };
 
 const STATUS_COLORS = { Sent: "#55B9EF", Seen: "#A69AE8", Yes: "#51BD83", No: "#8A96AD", Partial: "#F28C28" };

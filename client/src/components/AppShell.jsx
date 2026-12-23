@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
   Radio,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Sun,
 } from "lucide-react";
@@ -97,7 +98,7 @@ function NotificationsMenu() {
 }
 
 function TelegramConnectMenu() {
-  const { user, authMode, telegramInfo, refreshTelegramLink, t } = useApp();
+  const { user, authMode, telegramInfo, refreshTelegramLink, setTelegramLanguage, t } = useApp();
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const ref = useDismiss(open, setOpen);
@@ -158,7 +159,9 @@ function TelegramConnectMenu() {
                 </a>
               ) : (
                 <div style={{ fontSize: "0.78rem", opacity: 0.85 }}>
-                  {telegramInfo?.linkCommand ? (
+                  {telegramInfo?.demo ? (
+                    t.up.demoTelegram
+                  ) : telegramInfo?.linkCommand ? (
                     <>
                       {t.flow.sendToBot} <code style={{ wordBreak: "break-all" }}>{telegramInfo.linkCommand}</code>
                     </>
@@ -170,6 +173,14 @@ function TelegramConnectMenu() {
               {(telegramInfo?.deepLink || telegramInfo?.linkCommand) && (
                 <small style={{ opacity: 0.7 }}>{t.flow.connectHint}</small>
               )}
+              <label className="tg-lang">
+                {t.up.telegramLanguage}
+                <select value={telegramInfo?.language || "en"} onChange={(e) => setTelegramLanguage(e.target.value).catch(() => {})}>
+                  <option value="en">English</option>
+                  <option value="hi">हिन्दी</option>
+                  <option value="mr">मराठी</option>
+                </select>
+              </label>
               <button
                 type="button"
                 className="menu__item"
@@ -280,6 +291,17 @@ function ProfileMenu({ onSwitchRole }) {
             }}
           >
             <Activity size={15} /> {d.nav.monitor}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu__item"
+            onClick={() => {
+              setOpen(false);
+              navigate("/app/risk");
+            }}
+          >
+            <ShieldAlert size={15} /> {t.up.risk.nav}
           </button>
           <button
             type="button"
@@ -445,7 +467,7 @@ function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
   );
 }
 
-const SECTION_ORDER = ["overview", "notifications", "line-down", "requests", "stock", "handover", "loans", "monitor"];
+const SECTION_ORDER = ["overview", "notifications", "line-down", "requests", "stock", "handover", "loans", "risk", "monitor"];
 
 /**
  * Each section has its own resting spot on the city map. Changing section glides the
@@ -518,6 +540,7 @@ function ShellInner() {
     { to: "/app/stock", label: t.appNav.stock, icon: Package },
     { to: "/app/handover", label: t.appNav.handover, icon: ShieldCheck, dot: Boolean(activeHandover) },
     { to: "/app/loans", label: t.appNav.loans, icon: Handshake },
+    { to: "/app/risk", label: t.up.risk.nav, icon: ShieldAlert, desktopOnly: true },
     { to: "/app/monitor", label: d.nav.monitor, icon: Activity, desktopOnly: true },
   ];
 

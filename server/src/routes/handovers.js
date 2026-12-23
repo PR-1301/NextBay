@@ -99,6 +99,7 @@ router.post("/:id/complete", async (req, res, next) => {
       handoverId: req.params.id,
       actorUnitId: req.auth.unitId,
       solvedByPart,
+      partFit: req.body?.partFit === "no" ? "no" : null,
     });
     return res.json(result);
   } catch (err) {

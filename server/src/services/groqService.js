@@ -11,40 +11,95 @@ class GroqError extends Error {
   }
 }
 
-async function callGroq(body) {
+async function callGroq(body, timeoutMs = 30_000) {
   if (!env.groqApiKey) {
-    throw new GroqError("GROQ_API key is not configured on the server", 503);
+    throw new GroqError("Photo and text reading is not set up on this server. Type the part instead.", 503);
   }
 
-  const response = await fetch(GROQ_CHAT_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${env.groqApiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let response;
+  try {
+    response = await fetch(GROQ_CHAT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.groqApiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    const slow = err?.name === "TimeoutError";
+    throw new GroqError(slow ? "Reading took too long. Please try again or type the part." : "The reading service could not be reached. Please try again.", 504);
+  }
 
   if (response.status === 429) {
-    throw new GroqError("Groq rate limit reached. Please retry in a few seconds.", 429);
+    throw new GroqError("Too many readings at once. Please try again in a few seconds.", 429);
   }
 
   if (!response.ok) {
+    // The provider's own text goes to the server log only.
     const errText = await response.text().catch(() => "");
-    throw new GroqError(`Groq API error (${response.status}): ${errText || response.statusText}`, 502);
+    console.warn(`[groq] ${response.status}: ${errText.slice(0, 500)}`);
+    throw new GroqError("The reading service had a problem. Please try again or type the part.", 502);
   }
 
   const data = await response.json();
   const content = data?.choices?.[0]?.message?.content;
   if (!content) {
-    throw new GroqError("Groq returned an empty response", 502);
+    throw new GroqError("Nothing could be read. Please try again.", 502);
   }
 
   try {
     return JSON.parse(content);
   } catch {
-    throw new GroqError("Groq returned invalid JSON", 502);
+    throw new GroqError("The reading could not be understood. Please try again.", 502);
   }
+}
+
+/** One text question, JSON answer. */
+export function groqJson({ system, user, timeoutMs }) {
+  return callGroq(
+    {
+      model: env.groqTextModel,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: String(user).slice(0, 500) },
+      ],
+    },
+    timeoutMs
+  );
+}
+
+/** Reads the marking on one part (label, nameplate, stamped number). Not for registers: that is scanRegisterImage. */
+export async function readPartPhoto({ base64, mimeType = "image/jpeg" }) {
+  const prompt = `The photo shows ONE spare part or its label, box or nameplate. Copy the markings you can actually read.
+Return ONLY JSON: {"marking":"the part number and ratings exactly as printed, on one line","maker":"brand if printed, else empty","kind":"bearing | belt | contactor | oil seal | sensor | valve | relay | circuit breaker | chain | other","unreadable":false}
+Do not complete a number that is partly hidden and do not guess from the shape. If no marking is readable, set "unreadable" to true and "marking" to "".`;
+  const parsed = await callGroq({
+    model: env.groqVisionModel,
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } },
+        ],
+      },
+    ],
+  });
+  const marking = String(parsed?.marking || "").replace(/\s+/g, " ").trim().slice(0, 150);
+  if (parsed?.unreadable || !marking) return { text: "" };
+  const maker = String(parsed?.maker || "").trim().slice(0, 30);
+  const kind = String(parsed?.kind || "").trim().toLowerCase();
+  const extra = [
+    maker && !marking.toLowerCase().includes(maker.toLowerCase()) ? maker : "",
+    kind && kind !== "other" && !marking.toLowerCase().includes(kind) ? kind : "",
+  ].filter(Boolean);
+  return { text: [extra[0], marking, extra[1]].filter(Boolean).join(" ") };
 }
 
 function sanitizeRow(row) {

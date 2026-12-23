@@ -36,7 +36,7 @@ export function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 30 } = {}) 
     const recent = (hits.get(key) || []).filter((ts) => ts > cutoff);
 
     if (recent.length >= max) {
-      return res.status(429).json({ error: "Too many authentication attempts. Please try again later." });
+      return res.status(429).json({ error: "Too many attempts. Please try again later." });
     }
 
     recent.push(now);

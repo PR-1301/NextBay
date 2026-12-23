@@ -1,6 +1,7 @@
 import pg from "pg";
 import { env } from "../config/env.js";
 import { APPROVAL_SCHEMA_SQL } from "./approvalSchema.js";
+import { applyUpgradeSchema } from "./upgradeSchema.js";
 
 const { Pool } = pg;
 
@@ -92,6 +93,7 @@ export async function ensureAuthSchema() {
 
   // Company approval columns and tables. Existing units default to 'approved'.
   await query(APPROVAL_SCHEMA_SQL);
+  await applyUpgradeSchema(query);
 
   // One alert per holder per request. Older databases may already contain duplicates;
   // leave that data alone (dispatch also de-duplicates in code) and just report it.

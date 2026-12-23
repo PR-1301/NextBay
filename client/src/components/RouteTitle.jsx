@@ -21,6 +21,8 @@ export function RouteTitle() {
     "/app/stock": t.appNav.stock,
     "/app/handover": t.appNav.handover,
     "/app/loans": t.appNav.loans,
+    "/app/risk": t.up.risk.nav,
+    "/demo": t.up.demo.title,
   };
   const label = labels[pathname];
 

@@ -9,12 +9,15 @@ import { ensureAdminAccount } from "./services/adminAccount.js";
 import alertsRoutes from "./routes/alerts.js";
 import adminRoutes from "./routes/admin.js";
 import authRoutes from "./routes/auth.js";
+import demoRoutes from "./routes/demo.js";
 import eventsRoutes from "./routes/events.js";
 import handoversRoutes from "./routes/handovers.js";
 import loansRoutes from "./routes/loans.js";
 import metricsRoutes from "./routes/metrics.js";
 import requestsRoutes from "./routes/requests.js";
+import riskRoutes from "./routes/risk.js";
 import stockRoutes from "./routes/stock.js";
+import { startDemoCleanup } from "./services/demoService.js";
 import { startLoanScheduler } from "./services/loanScheduler.js";
 import { startTelegramBot } from "./services/telegramBot.js";
 import { startWaveScheduler } from "./services/waveService.js";
@@ -73,21 +76,23 @@ app.get("/health", async (_req, res) => {
 const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/signup", authLimiter);
-app.use("/api/auth/demo", authLimiter);
 // Guessing the current password from a stolen session is limited separately.
 app.use("/api/auth/password", createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }));
 app.use("/api/auth", authRoutes);
+app.use("/api/demo/start", createRateLimiter({ windowMs: 60 * 60 * 1000, max: 30 }));
+app.use("/api/demo", demoRoutes);
 app.use("/api/admin/login", createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }));
 app.use("/api/admin", adminRoutes);
 
 // Everything below needs an approved company.
-app.use(["/api/stock", "/api/requests", "/api/alerts", "/api/handovers", "/api/loans", "/api/metrics", "/api/events"], requireApprovedUnit);
+app.use(["/api/stock", "/api/requests", "/api/alerts", "/api/handovers", "/api/loans", "/api/metrics", "/api/risk", "/api/events"], requireApprovedUnit);
 app.use("/api/stock", stockRoutes);
 app.use("/api/requests", requestsRoutes);
 app.use("/api/alerts", alertsRoutes);
 app.use("/api/handovers", handoversRoutes);
 app.use("/api/loans", loansRoutes);
 app.use("/api/metrics", metricsRoutes);
+app.use("/api/risk", riskRoutes);
 app.use("/api/events", eventsRoutes);
 
 app.use((_req, res) => {
@@ -112,6 +117,7 @@ async function startServer() {
     startTelegramBot();
     startLoanScheduler();
     startWaveScheduler();
+    startDemoCleanup();
   });
 }
 

@@ -5,8 +5,10 @@ import { query } from "../db/pool.js";
 import { parseCookies, verifyPassword } from "../middleware/auth.js";
 import { invalidateApprovalCache } from "../middleware/approval.js";
 import { approvedEmail, deniedEmail, sendEmail } from "../services/mailer.js";
+import { isInIndia } from "../services/address.js";
 import { createDocumentLink } from "../services/storage.js";
-import { logVerification, MAX_REAPPLICATIONS, REAPPLY_WAIT_DAYS } from "../services/verification.js";
+import { suspendCompany } from "../services/suspension.js";
+import { logVerification, MAX_REAPPLICATIONS, REAPPLY_WAIT_DAYS, refreshChecks } from "../services/verification.js";
 
 const router = express.Router();
 
@@ -106,7 +108,8 @@ router.get("/companies", requireAdmin, async (req, res, next) => {
   try {
     const status = String(req.query.status || "");
     const search = String(req.query.q || "").trim();
-    const where = [];
+    // Demo companies are nobody's to approve.
+    const where = ["un.sandbox_id IS NULL"];
     const params = [];
     if (["pending", "approved", "denied"].includes(status)) {
       params.push(status);
@@ -118,11 +121,11 @@ router.get("/companies", requireAdmin, async (req, res, next) => {
     }
 
     const { rows } = await query(
-      `${COMPANY_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      `${COMPANY_SELECT} WHERE ${where.join(" AND ")}
        ORDER BY (un.approval_status = 'pending') DESC, un.submitted_at DESC LIMIT 200`,
       params
     );
-    const { rows: countRows } = await query(`SELECT approval_status, COUNT(*)::int AS n FROM units GROUP BY approval_status`);
+    const { rows: countRows } = await query(`SELECT approval_status, COUNT(*)::int AS n FROM units WHERE sandbox_id IS NULL GROUP BY approval_status`);
     const counts = { pending: 0, approved: 0, denied: 0 };
     for (const r of countRows) counts[r.approval_status] = r.n;
 
@@ -162,7 +165,7 @@ router.get("/companies/:id", requireAdmin, async (req, res, next) => {
 
 async function loadForDecision(id) {
   const { rows } = await query(
-    `SELECT un.id, un.company_name, un.email, un.approval_status, un.reapply_count,
+    `SELECT un.id, un.company_name, un.email, un.approval_status, un.reapply_count, un.lat, un.lng, un.reg_number,
             (SELECT name FROM users WHERE unit_id = un.id ORDER BY created_at ASC LIMIT 1) AS contact_name
      FROM units un WHERE un.id = $1`,
     [id]
@@ -170,16 +173,57 @@ async function loadForDecision(id) {
   return rows[0] || null;
 }
 
+// POST /api/admin/companies/:id/location { lat, lng } — placed by hand when the address was not found, or found only roughly
+router.post("/companies/:id/location", requireAdmin, async (req, res, next) => {
+  try {
+    const { lat, lng } = req.body || {};
+    if (typeof lat !== "number" || typeof lng !== "number" || !isInIndia(lat, lng)) {
+      return res.status(400).json({ error: "Choose a place in India." });
+    }
+    const { rowCount } = await query(
+      `UPDATE units SET lat = $2, lng = $3, geo_precision = 'admin',
+              address_check = COALESCE(address_check, '{}'::jsonb) || $4::jsonb
+       WHERE id = $1 AND sandbox_id IS NULL`,
+      [req.params.id, lat, lng, JSON.stringify({ location: { status: "pass", detail: "Placed on the map by an admin." } })]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: "Company not found" });
+    await refreshChecks(req.params.id);
+    await logVerification(req.params.id, "location_set", req.admin.username);
+
+    const { rows } = await query(`${COMPANY_SELECT} WHERE un.id = $1`, [req.params.id]);
+    return res.json({ company: toCompany(rows[0]) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // POST /api/admin/companies/:id/approve
 router.post("/companies/:id/approve", requireAdmin, async (req, res, next) => {
   try {
     const unit = await loadForDecision(req.params.id);
     if (!unit) return res.status(404).json({ error: "Company not found" });
 
-    await query(
-      `UPDATE units SET approval_status = 'approved', decision_reason = NULL, decided_at = NOW(), reapply_after = NULL WHERE id = $1`,
+    // Without a place on the map a company finds no suppliers and nobody finds it.
+    if (unit.lat === null || unit.lng === null) {
+      return res.status(409).json({ error: "Set this company's location on the map first.", code: "LOCATION_REQUIRED" });
+    }
+
+    const { rowCount } = await query(
+      `UPDATE units un SET approval_status = 'approved', decision_reason = NULL, decided_at = NOW(), reapply_after = NULL
+       WHERE un.id = $1 AND NOT EXISTS (
+         SELECT 1 FROM units other WHERE other.id <> un.id AND other.approval_status = 'approved' AND UPPER(other.reg_number) = UPPER(un.reg_number))`,
       [unit.id]
     );
+    if (rowCount === 0) {
+      const { rows: same } = await query(
+        `SELECT company_name FROM units WHERE id <> $1 AND approval_status = 'approved' AND UPPER(reg_number) = UPPER($2) LIMIT 1`,
+        [unit.id, unit.reg_number]
+      );
+      return res.status(409).json({
+        error: `${same[0]?.company_name || "Another company"} is already approved with this registration number. Deny that company first if this one is genuine.`,
+        code: "DUPLICATE_REGISTRATION",
+      });
+    }
     await logVerification(unit.id, "approved", req.admin.username);
     invalidateApprovalCache(unit.id);
 
@@ -212,6 +256,8 @@ router.post("/companies/:id/deny", requireAdmin, async (req, res, next) => {
     );
     await logVerification(unit.id, "denied", req.admin.username, reason);
     invalidateApprovalCache(unit.id);
+    // The denial is already saved and every route checks it, so a failure here must not hide it from the admin.
+    await suspendCompany(unit.id).catch((err) => console.error(`[admin] Could not close everything for ${unit.id}: ${err.message}`));
 
     const mail = deniedEmail({
       companyName: unit.company_name,

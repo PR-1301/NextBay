@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertCircle, CheckCircle2, Clock, FileText, Loader2, LogOut, RefreshCw, XCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/useApp";
+import { INDIA_STATES } from "../data/indiaStates";
 import { api } from "../lib/api";
 import { Brand, LangToggle, ThemeToggle } from "../site/SiteChrome";
 import { useSiteTheme } from "../site/useSiteTheme";
@@ -26,6 +27,9 @@ export function ApprovalGate() {
   const [regType, setRegType] = useState(unit.regType || "gstin");
   const [regNumber, setRegNumber] = useState(unit.regNumber || "");
   const [email, setEmail] = useState(unit.email || "");
+  const [company, setCompany] = useState({
+    companyName: unit.companyName || "", addressLine: unit.addressLine || "", city: unit.city || "", state: unit.state || "", pincode: unit.pincode || "",
+  });
   const [file, setFile] = useState(null);
 
   const run = async (name, fn) => {
@@ -63,11 +67,20 @@ export function ApprovalGate() {
   const resubmit = (e) => {
     e.preventDefault();
     run("resubmit", async () => {
-      await api.resubmitVerification({ regType, regNumber: regNumber.trim(), email: email.trim(), file });
+      await api.resubmitVerification({ regType, regNumber: regNumber.trim(), email: email.trim(), ...company, file });
       setFile(null);
       await refreshApproval();
     });
   };
+
+  const text = (name, label, props) => (
+    <label className="sx-field">
+      <span className="sx-auth__label">{label}</span>
+      <span className="sx-field__box sx-field__box--plain">
+        <input required value={company[name]} onChange={(e) => setCompany((v) => ({ ...v, [name]: e.target.value }))} {...props} />
+      </span>
+    </label>
+  );
 
   const date = unit.reapplyAfter ? new Date(unit.reapplyAfter).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
 
@@ -157,6 +170,25 @@ export function ApprovalGate() {
               <p className="sx-gate__hint">
                 {a.reapplyNow} {a.reapplyOnlyOnce}
               </p>
+              {text("companyName", a.companyName, { maxLength: 120 })}
+              {text("addressLine", a.addressLine, { minLength: 5, maxLength: 200 })}
+              <div className="sx-auth__two">
+                {text("city", a.cityLabel, { maxLength: 80 })}
+                {text("pincode", a.pincodeLabel, { inputMode: "numeric", maxLength: 6, pattern: "[1-9][0-9]{5}", title: a.errPincode })}
+              </div>
+              <label className="sx-field">
+                <span className="sx-auth__label">{a.stateLabel}</span>
+                <span className="sx-field__box sx-field__box--plain">
+                  <select required value={company.state} onChange={(e) => setCompany((v) => ({ ...v, state: e.target.value }))} className="sx-gate__select">
+                    <option value="">{a.statePlaceholder}</option>
+                    {INDIA_STATES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              </label>
               <div className="sx-auth__two">
                 <label className="sx-field">
                   <span className="sx-auth__label">{a.regTypeLabel}</span>

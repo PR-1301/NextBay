@@ -20,6 +20,8 @@ const HandoverPage = lazy(() => import("./pages/HandoverPage").then((m) => ({ de
 const LineDownPage = lazy(() => import("./pages/LineDownPage").then((m) => ({ default: m.LineDownPage })));
 const LoansPage = lazy(() => import("./pages/LoansPage").then((m) => ({ default: m.LoansPage })));
 const StockPage = lazy(() => import("./pages/StockPage").then((m) => ({ default: m.StockPage })));
+const RiskPage = lazy(() => import("./pages/RiskPage").then((m) => ({ default: m.RiskPage })));
+const DemoPage = lazy(() => import("./pages/DemoPage").then((m) => ({ default: m.DemoPage })));
 const NotificationsPage = lazy(() => import("./pages/NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
 const later = (page) => <Suspense fallback={<PageSkeleton />}>{page}</Suspense>;
 
@@ -94,6 +96,7 @@ export default function App() {
               </PageTransition>
             }
           />
+          <Route path="/demo" element={later(<DemoPage />)} />
           {/* Hidden admin pages: not linked from anywhere in the app */}
           <Route path="/admin/login" element={later(<AdminLoginPage />)} />
           <Route path="/admin" element={later(<AdminPage />)} />
@@ -124,6 +127,7 @@ export default function App() {
             <Route path="stock" element={later(<StockPage />)} />
             <Route path="handover" element={later(<HandoverPage />)} />
             <Route path="loans" element={later(<LoansPage />)} />
+            <Route path="risk" element={later(<RiskPage />)} />
             <Route path="notifications" element={later(<NotificationsPage />)} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

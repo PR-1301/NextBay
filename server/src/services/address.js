@@ -155,6 +155,10 @@ export function cityMatchesOffices(city, offices) {
   );
 }
 
+export function isInIndia(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= 6 && lat <= 37.5 && lng >= 68 && lng <= 98;
+}
+
 async function nominatim(params, fetchFn) {
   const qs = new URLSearchParams({ format: "jsonv2", addressdetails: "1", limit: "1", countrycodes: "in", ...params });
   const data = await getJson(`https://nominatim.openstreetmap.org/search?${qs}`, fetchFn, {
@@ -170,7 +174,7 @@ function acceptable(hit, state) {
   const lng = Number(hit.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   // rough bounding box of India, including the islands
-  if (lat < 6 || lat > 37.5 || lng < 68 || lng > 98) return null;
+  if (!isInIndia(lat, lng)) return null;
   if (hit.address?.country_code && hit.address.country_code !== "in") return null;
   if (hit.address?.state && !sameState(hit.address.state, state)) return null;
   return { lat, lng, label: hit.display_name || "" };

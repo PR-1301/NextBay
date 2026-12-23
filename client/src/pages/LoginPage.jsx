@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowRight,
   Building2,
+  Columns2,
   Eye,
   EyeOff,
   Loader2,
@@ -13,7 +14,6 @@ import {
   User,
 } from "lucide-react";
 import { useApp } from "../context/useApp";
-import { DEMO_DEALERS } from "../data/mockData";
 import { AuthShell } from "../site/AuthShell";
 import { shutterNavigate } from "../site/transitions";
 
@@ -28,7 +28,6 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [dealerPickerOpen, setDealerPickerOpen] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -50,11 +49,11 @@ export function LoginPage() {
     }
   };
 
-  const handleQuickPreset = async (presetRole, unitId = null) => {
+  const handleQuickPreset = async (presetRole) => {
     setError("");
     setLoading(true);
     try {
-      await loginAsDemo(presetRole, unitId);
+      await loginAsDemo(presetRole);
       go("/app");
     } catch (err) {
       setError(err?.message || "Demo login failed.");
@@ -73,46 +72,23 @@ export function LoginPage() {
         <>
           <div className="sx-auth__demo">
             <span className="sx-auth__label">{t.auth.quickDemo}</span>
+            <button type="button" disabled={loading} className="sx-role sx-role--wide" onClick={() => go("/demo")}>
+              <Columns2 size={18} className="sx-role__ico sx-role__ico--a" />
+              <span>{t.up.demo.title}</span>
+              <ArrowRight size={15} />
+            </button>
             <div className="sx-auth__demo-grid">
-              <button type="button" disabled={loading} className="sx-role" onClick={() => handleQuickPreset("factory", "unit-b")}>
+              <button type="button" disabled={loading} className="sx-role" onClick={() => handleQuickPreset("factory")}>
                 <Building2 size={18} className="sx-role__ico sx-role__ico--a" />
                 <span>{t.auth.factoryDemo}</span>
                 <ArrowRight size={15} />
               </button>
-              <button
-                type="button"
-                disabled={loading}
-                className={`sx-role ${dealerPickerOpen ? "is-open" : ""}`}
-                aria-expanded={dealerPickerOpen}
-                onClick={() => setDealerPickerOpen((v) => !v)}
-              >
+              <button type="button" disabled={loading} className="sx-role" onClick={() => handleQuickPreset("dealer")}>
                 <Store size={18} className="sx-role__ico sx-role__ico--c" />
                 <span>{t.auth.dealerDemo}</span>
                 <ArrowRight size={15} />
               </button>
             </div>
-
-            {dealerPickerOpen && (
-              <div className="sx-auth__dealer-list" role="group" aria-label="Select demo dealer">
-                <span className="sx-auth__label">Select which dealer account to sign in as:</span>
-                {DEMO_DEALERS.map((dealer) => (
-                  <button
-                    key={dealer.id}
-                    type="button"
-                    disabled={loading}
-                    className="sx-role sx-role--dealer-opt"
-                    onClick={() => handleQuickPreset("dealer", dealer.id)}
-                  >
-                    <Store size={16} className="sx-role__ico sx-role__ico--c" />
-                    <span className="sx-role__meta">
-                      <b>{dealer.name}</b>
-                      <small>{dealer.clusterLabel} · {dealer.contactPerson}</small>
-                    </span>
-                    <ArrowRight size={14} />
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
           <p className="sx-auth__switch">
             {t.auth.noAccount}{" "}

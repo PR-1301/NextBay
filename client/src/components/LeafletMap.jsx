@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { useApp } from "../context/useApp";
+import { TIER_COLORS } from "../lib/parts";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(
@@ -18,6 +20,9 @@ export function LeafletMap({
   onPickLocation = null,
   height = "280px",
 }) {
+  const { t } = useApp();
+  const youLabel = t.dash.legend.self;
+  const tierNames = t.up.tiers;
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
@@ -38,11 +43,12 @@ export function LeafletMap({
       center: initCenter,
       zoom: initZoom,
       zoomControl: false,
-      attributionControl: false,
     });
+    map.attributionControl.setPrefix(false);
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      attribution: "© OpenStreetMap contributors",
     }).addTo(map);
 
     L.control.zoom({ position: "bottomright" }).addTo(map);
@@ -97,18 +103,12 @@ export function LeafletMap({
     });
 
     L.marker(center, { icon: centerIcon })
-      .bindPopup("<strong>Your Unit (Line Down)</strong>")
+      .bindPopup(`<strong>${escapeHtml(youLabel)}</strong>`)
       .addTo(group);
 
     holders.forEach((h, idx) => {
       const isSelected = h.id === selectedHolderId;
-      const color = !h.isOpen
-        ? "#64748b"
-        : h.matchType === "Exact"
-          ? "#51BD83"
-          : h.matchType === "Equivalent"
-            ? "#55B9EF"
-            : "#f59e0b";
+      const color = h.isOpen ? TIER_COLORS[h.matchType] || "#8A96AD" : "#64748b";
 
       const holderIcon = L.divIcon({
         className: "holder-pin",
@@ -136,12 +136,20 @@ export function LeafletMap({
       marker.bindPopup(
         `<div style="min-width:150px">
           <div style="font-weight:700;margin-bottom:2px">${escapeHtml(h.unitName)}</div>
-          <div style="font-size:12px;color:#94a3b8">${escapeHtml(h.matchType)} • ${escapeHtml(h.travelMin)} min away</div>
+          <div style="font-size:12px;color:#94a3b8">${escapeHtml(tierNames[h.matchType] || h.matchType)}${h.travelMin ? ` • ~${escapeHtml(h.travelMin)} min` : ""}</div>
         </div>`
       );
       marker.on("click", () => onSelectHolder?.(h.id));
     });
-  }, [center, holders, selectedHolderId, pickerMode, onSelectHolder]);
+  }, [center, holders, selectedHolderId, pickerMode, onSelectHolder, youLabel, tierNames]);
+
+  // Show every supplier when the list changes, without fighting the person's own zooming.
+  const pointsKey = pickerMode ? "" : JSON.stringify([center, ...holders.filter((h) => h.lat != null).map((h) => [h.lat, h.lng])]);
+  useEffect(() => {
+    if (!mapRef.current || !pointsKey) return;
+    const points = JSON.parse(pointsKey);
+    if (points.length > 1) mapRef.current.fitBounds(points, { padding: [36, 36], maxZoom: 14, animate: false });
+  }, [pointsKey]);
 
   return (
     <div

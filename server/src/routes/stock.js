@@ -97,6 +97,7 @@ router.get("/catalog", async (req, res, next) => {
               COUNT(DISTINCT unit_id)::int AS units
        FROM stock_items si
        JOIN units un ON un.id = si.unit_id AND un.approval_status = 'approved'
+        AND un.sandbox_id IS NOT DISTINCT FROM (SELECT sandbox_id FROM units WHERE id = $1)
        WHERE si.shared = TRUE AND si.unit_id <> $1
        GROUP BY LOWER(TRIM(cleaned_name))
        ORDER BY units DESC, name ASC

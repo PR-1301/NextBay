@@ -8,7 +8,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "db:init": "node src/db/init.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "benchmark": "node benchmark/run.js && node benchmark/dispatch.js"
   },
   "dependencies": {
     "cors": "^2.8.6",

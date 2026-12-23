@@ -20,7 +20,7 @@ export function CityTooltip({ hover, units, wards }) {
             <b>{u.name}</b>
             <small>
               {u.ward ? `${d.ward} ${u.ward.num} · ${d.zone} ${u.ward.zone}` : ""}
-              {u.holder ? ` · ${u.holder.matchType} · ${u.holder.distanceKm} km` : ""}
+              {u.holder ? ` · ${t.up.tiers[u.holder.matchType] || u.holder.matchType} · ${u.holder.distanceKm} km` : ""}
             </small>
           </div>
         </>

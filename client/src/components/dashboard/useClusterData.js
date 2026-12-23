@@ -81,7 +81,7 @@ export function useClusterData() {
       const m = minutesAgo(ts, now);
       return m < 1 ? d.ops.justNow : fmt(d.ops.minAgo, { n: m });
     };
-    if (activeHandover?.status === "line_running") {
+    if (activeHandover?.status === "line_running" && !["no", "other"].includes(activeHandover.partFit)) {
       activity.push({ id: "a-run", tone: "success", text: fmt(d.ops.actRunning, { min: activeHandover.downtimeMin }), when: d.ops.justNow });
     }
     if (activeHandover?.status === "handed_over") {
@@ -105,7 +105,7 @@ export function useClusterData() {
       activity.push({
         id: "a-down",
         tone: "danger",
-        text: fmt(d.ops.actLineDown, { part: activeRequest.rawQuery, qty: activeRequest.quantity, machine: activeRequest.machine }),
+        text: fmt(d.ops.actLineDown, { part: activeRequest.rawQuery, qty: activeRequest.quantity, machine: activeRequest.machine ? ` (${activeRequest.machine})` : "" }),
         when: ago(activeRequest.startedAt),
       });
     }
