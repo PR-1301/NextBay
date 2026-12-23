@@ -2,6 +2,9 @@
 export const flowTranslations = {
   en: {
     offlineBanner: "Offline demo: the server is unreachable. This is sample data and nothing is saved.",
+    etaEst: "est.",
+    etaNote: "Estimated from distance, not live traffic",
+    noDataYet: "No data yet",
     genericError: "Something went wrong. Please try again.",
     understoodPending: "Type a part to see how it will be read.",
     photoReading: "Reading the photo…",
@@ -63,6 +66,9 @@ export const flowTranslations = {
   },
   hi: {
     offlineBanner: "ऑफ़लाइन डेमो: सर्वर से संपर्क नहीं हो पा रहा। यह नमूना डेटा है, कुछ भी सेव नहीं होगा।",
+    etaEst: "अनुमान",
+    etaNote: "दूरी से अनुमानित, लाइव ट्रैफ़िक से नहीं",
+    noDataYet: "अभी डेटा नहीं",
     genericError: "कुछ गड़बड़ हुई। दोबारा कोशिश करें।",
     understoodPending: "पार्ट लिखें, और देखें इसे कैसे पढ़ा जाएगा।",
     photoReading: "फ़ोटो पढ़ी जा रही है…",

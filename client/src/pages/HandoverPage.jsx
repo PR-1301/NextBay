@@ -351,13 +351,13 @@ export function HandoverPage() {
                 <Clock size={13} /> {t.handover.medianDowntime}
               </div>
               <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--c-strong)" }}>
-                {clusterStats.medianDowntimeMin} min
+                {clusterStats.breakdownsSolved > 0 ? `${clusterStats.medianDowntimeMin} min` : "—"}
               </div>
             </div>
             <div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{t.handover.clusterFillRate}</div>
               <div className="font-display" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--c-strong)" }}>
-                {clusterStats.clusterFillRate}%
+                {clusterStats.breakdownsSolved > 0 ? `${clusterStats.clusterFillRate}%` : "—"}
               </div>
             </div>
           </div>

@@ -739,7 +739,9 @@ export function LineDownPage() {
                   }}
                 >
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--c-strong)" }}>
-                    <MapPin size={13} color="#F28C28" /> {h.travelMin} min ({h.distanceKm} km)
+                    <span title={f.etaNote} style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                      <MapPin size={13} color="#F28C28" /> ~{h.travelMin} min {f.etaEst} ({h.distanceKm} km)
+                    </span>
                   </span>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
                     <Clock size={13} /> {h.updatedLabel}

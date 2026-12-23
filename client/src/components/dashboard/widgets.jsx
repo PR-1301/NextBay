@@ -27,7 +27,8 @@ export function StatCard({ icon: Icon, label, value, suffix, sub, accent = "#286
 }
 
 export function KpiTile({ icon: Icon, label, value, suffix, accent, index = 0, hint, progress }) {
-  const shown = useCountUp(value, true, 1200);
+  const noData = value == null;
+  const shown = useCountUp(noData ? 0 : value, true, 1200);
   return (
     <article className="kpi" style={{ "--accent": accent, "--i": index }} title={hint}>
       <span className="kpi__icon" aria-hidden="true">
@@ -35,12 +36,12 @@ export function KpiTile({ icon: Icon, label, value, suffix, accent, index = 0, h
       </span>
       <div className="kpi__body">
         <div className="kpi__value">
-          {shown}
-          {suffix && <small>{suffix}</small>}
+          {noData ? "—" : shown}
+          {suffix && !noData && <small>{suffix}</small>}
         </div>
         <div className="kpi__label">{label}</div>
       </div>
-      {progress != null && (
+      {progress != null && !noData && (
         <span className="kpi__bar" aria-hidden="true">
           <i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
         </span>

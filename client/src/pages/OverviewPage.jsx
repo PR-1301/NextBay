@@ -138,8 +138,8 @@ export function OverviewPage() {
 
         <div className="stage__stats kpis">
           <KpiTile icon={Target} label={d.stats.solved} value={kpis.breakdownsSolved} accent="#F28C28" index={0} hint={d.stats.solvedSub} />
-          <KpiTile icon={Clock3} label={d.stats.downtime} value={kpis.medianDowntimeMin} suffix={d.stats.min} accent="#2864C5" index={1} hint={d.stats.downtimeSub} />
-          <KpiTile icon={Activity} label={d.stats.fill} value={kpis.clusterFillRate} suffix="%" accent="#23B8A4" index={2} hint={d.stats.fillSub} progress={kpis.clusterFillRate} />
+          <KpiTile icon={Clock3} label={d.stats.downtime} value={kpis.breakdownsSolved > 0 ? kpis.medianDowntimeMin : null} suffix={d.stats.min} accent="#2864C5" index={1} hint={d.stats.downtimeSub} />
+          <KpiTile icon={Activity} label={d.stats.fill} value={kpis.breakdownsSolved > 0 ? kpis.clusterFillRate : null} suffix="%" accent="#23B8A4" index={2} hint={d.stats.fillSub} progress={kpis.clusterFillRate} />
           <KpiTile icon={Award} label={d.stats.credits} value={kpis.credits} accent="#8F7FE6" index={3} hint={fmt(d.stats.creditsSub, { score: kpis.trust })} progress={kpis.trust} />
           <KpiTile
             icon={Boxes}

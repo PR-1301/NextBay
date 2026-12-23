@@ -12,13 +12,13 @@ import { MATCH_COLORS } from "../lib/geo";
 import { useCountUp } from "../hooks/useCountUp";
 
 function Kpi({ label, value, suffix = "", color }) {
-  const v = useCountUp(value, true, 1000);
+  const v = useCountUp(value ?? 0, true, 1000);
   return (
     <div className="mon-kpi" style={{ "--c": color }}>
       <span className="mon-kpi__label">{label}</span>
       <span className="mon-kpi__value">
-        {v}
-        <small>{suffix}</small>
+        {value == null ? "—" : v}
+        <small>{value == null ? "" : suffix}</small>
       </span>
       <span className="mon-kpi__bar" />
     </div>
@@ -85,7 +85,7 @@ export function MonitorPage() {
           <Kpi label={m.openHolders} value={kpis.openHolders} suffix={`/${kpis.totalHolders}`} color="#51BD83" />
           <Kpi label={m.pending} value={kpis.pendingRequests} color="#F28C28" />
           <Kpi label={d.stats.solved} value={kpis.breakdownsSolved} color="#23B8A4" />
-          <Kpi label={d.stats.fill} value={kpis.clusterFillRate} suffix="%" color="#2864C5" />
+          <Kpi label={d.stats.fill} value={kpis.breakdownsSolved > 0 ? kpis.clusterFillRate : null} suffix="%" color="#2864C5" />
         </div>
 
         <div className="mon-main">
