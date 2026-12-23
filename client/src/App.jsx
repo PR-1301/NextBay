@@ -1,6 +1,9 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { AdminLoginPage } from "./pages/AdminLoginPage";
+import { AdminPage } from "./pages/AdminPage";
+import { ApprovalGate } from "./pages/ApprovalGate";
 import { IntroSplash } from "./components/IntroSplash";
 import { PageTransition } from "./components/PageTransition";
 import { AppProvider } from "./context/AppContext";
@@ -35,6 +38,9 @@ function ProtectedApp() {
   }
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  if (user.unit?.approvalStatus && user.unit.approvalStatus !== "approved") {
+    return <ApprovalGate />;
   }
   return <AppShell />;
 }
@@ -81,6 +87,9 @@ export default function App() {
               </PageTransition>
             }
           />
+          {/* Hidden admin pages: not linked from anywhere in the app */}
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="/app" element={<ProtectedApp />}>
             <Route index element={<DefaultAppRedirect />} />
             <Route

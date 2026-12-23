@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { env } from "../config/env.js";
+import { APPROVAL_SCHEMA_SQL } from "./approvalSchema.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { Client } = pg;
@@ -205,6 +206,8 @@ async function init() {
       END $$;
       DROP INDEX IF EXISTS idx_users_role;
     `);
+
+    await client.query(APPROVAL_SCHEMA_SQL);
 
     console.log("[db:init] Schema applied successfully.");
 

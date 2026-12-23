@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import express from "express";
+import multer from "multer";
 import { env } from "../config/env.js";
 import { pool, query } from "../db/pool.js";
 import {
@@ -11,8 +12,30 @@ import {
   VALID_UNIT_TYPES,
   verifyPassword,
 } from "../middleware/auth.js";
+import {
+  approvalView,
+  logVerification,
+  MAX_DOCUMENT_BYTES,
+  processDocumentUpload,
+  reapplyState,
+  refreshChecks,
+  VerificationError,
+} from "../services/verification.js";
+import { invalidateApprovalCache } from "../middleware/approval.js";
+import { REG_TYPES, validateRegistration } from "../services/registration.js";
 
 const router = express.Router();
+const documentMulter = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DOCUMENT_BYTES } });
+// Upload errors (such as a file over 5 MB) become a clear 4xx message instead of a 500.
+const documentUpload = {
+  single: (field) => (req, res, next) =>
+    documentMulter.single(field)(req, res, (err) => {
+      if (!err) return next();
+      if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "The document must be 5 MB or smaller." });
+      return res.status(400).json({ error: "The document could not be read. Please try again." });
+    }),
+};
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function formatAuthResponse(row) {
   return {
@@ -37,6 +60,7 @@ function formatAuthResponse(row) {
       credits: row.credits,
       hourlyDowntimeCost: row.hourly_downtime_cost,
       machines: row.machines,
+      ...approvalView(row),
     },
   };
 }
@@ -45,7 +69,9 @@ const AUTH_SELECT = `
   SELECT u.id AS user_id, u.name AS user_name, u.username, u.password_hash, u.is_demo,
          un.id AS unit_id, un.company_name, un.name AS unit_name, un.unit_type,
          un.cluster_id, un.lat, un.lng, un.address, un.phone,
-         un.trust_score, un.credits, un.hourly_downtime_cost, un.machines
+         un.trust_score, un.credits, un.hourly_downtime_cost, un.machines,
+         un.approval_status, un.decision_reason, un.reapply_after, un.reapply_count,
+         un.doc_path, un.auto_checks, un.reg_type, un.reg_number, un.email
   FROM users u
   JOIN units un ON un.id = u.unit_id
 `;
@@ -66,6 +92,9 @@ router.post("/signup", async (req, res, next) => {
     lng = null,
     hourlyDowntimeCost = 15000,
     machines = [],
+    email = "",
+    regType = "gstin",
+    regNumber = "",
   } = req.body || {};
 
   const normalizedUsername = String(username || "").trim().toLowerCase();
@@ -89,6 +118,18 @@ router.post("/signup", async (req, res, next) => {
       .json({ error: `Invalid unitType. Must be one of: ${VALID_UNIT_TYPES.join(", ")}` });
   }
 
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(normalizedEmail) || normalizedEmail.length > 200) {
+    return res.status(400).json({ error: "A valid email address is required" });
+  }
+  if (!REG_TYPES.includes(regType)) {
+    return res.status(400).json({ error: `regType must be one of: ${REG_TYPES.join(", ")}` });
+  }
+  const registration = validateRegistration(regType, regNumber);
+  if (!registration.ok) {
+    return res.status(400).json({ error: registration.reason });
+  }
+
   const unitId = `unit-${crypto.randomUUID().slice(0, 8)}`;
   const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
   const passwordHash = hashPassword(String(password));
@@ -106,9 +147,19 @@ router.post("/signup", async (req, res, next) => {
       return res.status(409).json({ error: "Username is already taken" });
     }
 
+    const { rows: sameNumber } = await client.query(
+      `SELECT 1 FROM units WHERE UPPER(reg_number) = $1 AND approval_status <> 'denied' LIMIT 1`,
+      [registration.value]
+    );
+    if (sameNumber.length > 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "This registration number is already registered. Contact support if this is a mistake." });
+    }
+
     await client.query(
-      `INSERT INTO units (id, company_name, name, unit_type, cluster_id, lat, lng, address, phone, hourly_downtime_cost, machines)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
+      `INSERT INTO units (id, company_name, name, unit_type, cluster_id, lat, lng, address, phone, hourly_downtime_cost, machines,
+                          approval_status, email, reg_type, reg_number)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, 'pending', $12, $13, $14)`,
       [
         unitId,
         resolvedCompany,
@@ -121,7 +172,14 @@ router.post("/signup", async (req, res, next) => {
         phone,
         Number(hourlyDowntimeCost) || 0,
         JSON.stringify(Array.isArray(machines) ? machines : []),
+        normalizedEmail,
+        regType,
+        registration.value,
       ]
+    );
+    await client.query(
+      `INSERT INTO verification_log (unit_id, action, actor) VALUES ($1, 'submitted', $2)`,
+      [unitId, normalizedUsername]
     );
 
     await client.query(
@@ -141,6 +199,13 @@ router.post("/signup", async (req, res, next) => {
       name: payload.user.name,
     });
     setAuthCookie(res, token);
+
+    // Basic checklist now; it is refreshed when a document is uploaded.
+    try {
+      await refreshChecks(unitId);
+    } catch (err) {
+      console.warn(`[verification] checklist failed for ${unitId}: ${err.message}`);
+    }
 
     return res.status(201).json(payload);
   } catch (err) {
@@ -255,6 +320,100 @@ router.get("/me", requireAuth, async (req, res, next) => {
     return res.json(formatAuthResponse(rows[0]));
   } catch (err) {
     return next(err);
+  }
+});
+
+// ---- Company approval: what a not-yet-approved company can do ----
+
+async function loadOwnUnit(unitId) {
+  const { rows } = await query(`SELECT * FROM units WHERE id = $1`, [unitId]);
+  return rows[0] || null;
+}
+
+function asVerificationError(err, res, next) {
+  if (err instanceof VerificationError) return res.status(err.status).json({ error: err.message });
+  if (err?.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "The document must be 5 MB or smaller." });
+  return next(err);
+}
+
+// GET /api/auth/verification — own approval status
+router.get("/verification", requireAuth, async (req, res, next) => {
+  try {
+    const unit = await loadOwnUnit(req.auth.unitId);
+    if (!unit) return res.status(404).json({ error: "Company not found" });
+    return res.json(approvalView(unit));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/auth/verification/document — upload a registration document while waiting
+router.post("/verification/document", requireAuth, documentUpload.single("document"), async (req, res, next) => {
+  try {
+    const unit = await loadOwnUnit(req.auth.unitId);
+    if (!unit) return res.status(404).json({ error: "Company not found" });
+    if (unit.approval_status !== "pending") {
+      return res.status(409).json({ error: "A document can only be added while the request is waiting for review." });
+    }
+    const upload = await processDocumentUpload(unit.id, req.file);
+    const checks = await refreshChecks(unit.id, { upload });
+    await logVerification(unit.id, "document_uploaded", req.auth.name || "company");
+    return res.status(201).json({ ok: true, summary: checks?.summary || null });
+  } catch (err) {
+    return asVerificationError(err, res, next);
+  }
+});
+
+// POST /api/auth/verification/resubmit — corrected details after a denial (once, after the wait)
+router.post("/verification/resubmit", requireAuth, documentUpload.single("document"), async (req, res, next) => {
+  try {
+    const unit = await loadOwnUnit(req.auth.unitId);
+    if (!unit) return res.status(404).json({ error: "Company not found" });
+
+    const { canReapply, finalDenial } = reapplyState(unit);
+    if (!canReapply) {
+      return res.status(409).json({
+        error: finalDenial
+          ? "This request cannot be resubmitted again. If you are a genuine business, please contact our support team by email."
+          : "You can apply again once the waiting period is over.",
+      });
+    }
+
+    const regType = String(req.body?.regType || unit.reg_type || "");
+    const registration = validateRegistration(regType, req.body?.regNumber ?? unit.reg_number);
+    if (!registration.ok) return res.status(400).json({ error: registration.reason });
+
+    let email = unit.email;
+    if (req.body?.email) {
+      const newEmail = String(req.body.email).trim().toLowerCase();
+      if (!EMAIL_PATTERN.test(newEmail)) return res.status(400).json({ error: "A valid email address is required" });
+      email = newEmail;
+    }
+
+    const { rows: sameNumber } = await query(
+      `SELECT 1 FROM units WHERE UPPER(reg_number) = $1 AND id <> $2 AND approval_status <> 'denied' LIMIT 1`,
+      [registration.value, unit.id]
+    );
+    if (sameNumber.length > 0) {
+      return res.status(409).json({ error: "This registration number is already registered." });
+    }
+
+    const upload = req.file ? await processDocumentUpload(unit.id, req.file) : null;
+
+    await query(
+      `UPDATE units SET approval_status = 'pending', reg_type = $2, reg_number = $3, email = $4,
+              reapply_count = reapply_count + 1, reapply_after = NULL, submitted_at = NOW()
+       WHERE id = $1`,
+      [unit.id, regType, registration.value, email]
+    );
+    await logVerification(unit.id, "resubmitted", req.auth.name || "company");
+    invalidateApprovalCache(unit.id);
+    await refreshChecks(unit.id, { upload });
+
+    const fresh = await loadOwnUnit(unit.id);
+    return res.json(approvalView(fresh));
+  } catch (err) {
+    return asVerificationError(err, res, next);
   }
 });
 

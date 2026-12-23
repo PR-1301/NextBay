@@ -109,6 +109,32 @@ export const api = {
   logout: () => apiFetch("/api/auth/logout", { method: "POST" }),
   getMe: () => apiFetch("/api/auth/me"),
 
+  // Company approval
+  getVerification: () => apiFetch("/api/auth/verification"),
+  uploadVerificationDocument: (file) => {
+    const form = new FormData();
+    form.append("document", file);
+    return apiFetch("/api/auth/verification/document", { method: "POST", body: form });
+  },
+  resubmitVerification: ({ regType, regNumber, email, file }) => {
+    const form = new FormData();
+    form.append("regType", regType);
+    form.append("regNumber", regNumber);
+    if (email) form.append("email", email);
+    if (file) form.append("document", file);
+    return apiFetch("/api/auth/verification/resubmit", { method: "POST", body: form });
+  },
+
+  // Admin (hidden pages, separate cookie)
+  adminLogin: (payload) => apiFetch("/api/admin/login", { method: "POST", body: payload }),
+  adminLogout: () => apiFetch("/api/admin/logout", { method: "POST" }),
+  adminMe: () => apiFetch("/api/admin/me"),
+  adminCompanies: ({ status = "", q = "" } = {}) =>
+    apiFetch(`/api/admin/companies?status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`),
+  adminCompany: (id) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}`),
+  adminApprove: (id) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  adminDeny: (id, reason) => apiFetch(`/api/admin/companies/${encodeURIComponent(id)}/deny`, { method: "POST", body: { reason } }),
+
   // Stock
   getStockCatalog: () => apiFetch("/api/stock/catalog"),
   getStock: (q = "") => apiFetch(q ? `/api/stock?q=${encodeURIComponent(q)}` : "/api/stock"),

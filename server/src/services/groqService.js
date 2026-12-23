@@ -114,6 +114,43 @@ If a number or code is blurry or ambiguous, give your best reading and set confi
   return rawRows.map(sanitizeRow);
 }
 
+/**
+ * Reads a business registration document (GST certificate, Udyam certificate, licence).
+ * Returns only what is printed on it; the caller compares it with what the company typed.
+ */
+export async function readRegistrationDocument({ base64, mimeType = "image/jpeg" }) {
+  const dataUrl = base64.startsWith("data:") ? base64 : `data:${mimeType};base64,${base64}`;
+  const prompt = `You are reading an Indian business registration document (GST registration certificate, Udyam certificate, factory or shop licence).
+Return ONLY valid JSON with this exact shape and never guess:
+{
+  "documentType": "GST certificate | Udyam certificate | Factory licence | Shop licence | Other | Unreadable",
+  "legalName": "legal or trade name of the business exactly as printed, or empty string",
+  "registrationNumber": "the GSTIN, Udyam number or licence number exactly as printed, or empty string"
+}
+If the image is not a registration document, use documentType "Other" and leave the other fields empty.`;
+
+  const parsed = await callGroq({
+    model: env.groqVisionModel,
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: dataUrl } },
+        ],
+      },
+    ],
+  });
+
+  return {
+    documentType: String(parsed?.documentType || "").slice(0, 60),
+    legalName: String(parsed?.legalName || "").trim().slice(0, 200),
+    registrationNumber: String(parsed?.registrationNumber || "").trim().slice(0, 60),
+  };
+}
+
 export async function normalizePartsBatch(rawStrings) {
   if (!Array.isArray(rawStrings) || rawStrings.length === 0) return [];
 

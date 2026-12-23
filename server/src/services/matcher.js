@@ -92,7 +92,7 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
             u.address, u.phone, u.trust_score, u.telegram_chat_id
      FROM stock_items s
      JOIN units u ON u.id = s.unit_id
-     WHERE s.unit_id <> $1 AND s.shared = TRUE`,
+     WHERE s.unit_id <> $1 AND s.shared = TRUE AND u.approval_status = 'approved'`,
     [requesterUnitId]
   );
 

@@ -1,5 +1,3 @@
-<img src="./assets/header-j2027.png" alt="Junction 2027 — Official Hackathon of Advantage Vidarbha 2027" width="100%" />
-
 <p align="center">
   <img src="./assets/nextbay-logo.png" alt="NextBay logo" width="160" />
 </p>
@@ -8,7 +6,7 @@
 
 <h3 align="center">The spare part you need is probably in the next factory.<br/>NextBay finds it before your line stops.</h3>
 
-<p align="center">An emergency spare-parts exchange for industrial clusters, built for <b>Junction 2027 · Problem 2: The Missing Spare Part</b>.</p>
+<p align="center">An emergency spare-parts exchange for industrial clusters. Factories find, borrow or buy a missing part from nearby factories and dealers, and hand it over with a verified pickup code.</p>
 
 <p align="center">
   <b><a href="https://next-bay-og.vercel.app/">Live demo</a></b> ·
@@ -132,7 +130,7 @@ No signup needed. Demo login is built in.
 ## Design decisions
 
 **Why Telegram for alerts, and WhatsApp for production.**
-Dealers won't keep a web app open all day, so urgent alerts must reach them where they already chat. In India that is **WhatsApp**, and it is the intended channel for NextBay. Using WhatsApp with real users needs the paid WhatsApp Business API and business verification, so for this demo we use Telegram's free Bot API. The alert, one-tap reply and pickup-code flow is the same, and moving to WhatsApp changes the messaging layer rather than the product.
+Dealers won't keep a web app open all day, so urgent alerts must reach them where they already chat. In India that is **WhatsApp**, and it is the intended channel for NextBay. Using WhatsApp with real users needs the paid WhatsApp Business API and business verification, so for now we use Telegram's free Bot API. The alert, one-tap reply and pickup-code flow is the same, and moving to WhatsApp changes the messaging layer rather than the product.
 
 **No stock quantities, on purpose.**
 NextBay does not claim to know how many parts are on a shelf, because paper registers are never exact. It tells a supplier *"a factory needs this part"*, and the supplier checks the shelf and confirms or rejects. Any quantity in an uploaded sheet is ignored.
@@ -185,6 +183,20 @@ GROQ_VISION_MODEL=qwen/qwen3.8-27b
 GROQ_TEXT_MODEL=openai/gpt-oss-120b
 
 TELEGRAM_BOT_TOKEN=your-telegram-bot-token   # optional, the app works without it
+
+# Company approval. New companies wait for an admin decision before they can use the app.
+ADMIN_USERNAME=choose-an-admin-username      # hidden admin page at /admin/login (not linked in the UI)
+ADMIN_PASSWORD=at-least-10-characters
+
+# Optional: registration documents (private Supabase Storage bucket). Without it, signup still works, with no document.
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+SUPABASE_BUCKET=company-documents
+
+# Optional: approval / denial emails through Brevo. Without a key nothing is sent and nothing is shown in the UI.
+BREVO_API_KEY=your-brevo-api-key
+BREVO_SENDER_EMAIL=a-sender-verified-in-brevo@example.com
+BREVO_SENDER_NAME=NextBay
 ```
 
 **2. Frontend environment** (`client/.env`, optional)
@@ -248,7 +260,7 @@ Telegram bot commands: `/start <unitId>` and `/link <unitId>` (connect a unit), 
 
 ```text
 junction-/
-├── assets/                  # README banner and screenshots
+├── assets/                  # logo and screenshots
 ├── client/                  # React + Vite frontend (Vercel)
 │   ├── vercel.json          # forwards /api/* to the backend
 │   └── src/

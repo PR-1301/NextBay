@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { api } from "../lib/api";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -7,8 +8,10 @@ import {
   Check,
   Eye,
   EyeOff,
+  FileText,
   Loader2,
   Lock,
+  Mail,
   MapPin,
   Phone,
   Store,
@@ -20,6 +23,8 @@ import { AuthShell } from "../site/AuthShell";
 import { shutterNavigate } from "../site/transitions";
 
 const USERNAME_RE = /^[a-z0-9._-]+$/;
+const MAX_DOC_BYTES = 5 * 1024 * 1024;
+const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 export function SignupPage() {
   const { t, signup } = useApp();
@@ -36,6 +41,10 @@ export function SignupPage() {
   const [unitName, setUnitName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [regType, setRegType] = useState("gstin");
+  const [regNumber, setRegNumber] = useState("");
+  const [docFile, setDocFile] = useState(null);
   const [coords, setCoords] = useState({ lat: 21.1102, lng: 78.9939 });
 
   const [loading, setLoading] = useState(false);
@@ -61,12 +70,31 @@ export function SignupPage() {
     setStep("setup");
   };
 
+  const handleDocChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (file && !DOC_TYPES.includes(file.type)) {
+      setError(t.approval.documentBadType);
+      e.target.value = "";
+      return setDocFile(null);
+    }
+    if (file && file.size > MAX_DOC_BYTES) {
+      setError(t.approval.documentTooBig);
+      e.target.value = "";
+      return setDocFile(null);
+    }
+    setError("");
+    setDocFile(file);
+  };
+
   const handleCompleteSignup = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
       await signup({
+        email: email.trim(),
+        regType,
+        regNumber: regNumber.trim(),
         username: username.trim().toLowerCase(),
         password,
         companyName: unitName.trim(),
@@ -79,6 +107,14 @@ export function SignupPage() {
         lng: coords.lng,
         machines: role === "factory" ? ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"] : [],
       });
+      if (docFile) {
+        // The account exists now. If the upload fails the waiting screen lets them retry.
+        try {
+          await api.uploadVerificationDocument(docFile);
+        } catch {
+          /* retry from the waiting screen */
+        }
+      }
       go("/app");
     } catch (err) {
       setError(err?.message || "Could not create account. Please try again.");
@@ -219,6 +255,44 @@ export function SignupPage() {
               </span>
             </label>
           </div>
+
+          <label className="sx-field">
+            <span className="sx-auth__label">{t.approval.emailLabel}</span>
+            <span className="sx-field__box">
+              <Mail size={16} />
+              <input type="email" required placeholder={t.approval.emailPlaceholder} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </span>
+          </label>
+
+          <div className="sx-auth__two">
+            <label className="sx-field">
+              <span className="sx-auth__label">{t.approval.regTypeLabel}</span>
+              <span className="sx-field__box sx-field__box--plain">
+                <select value={regType} onChange={(e) => setRegType(e.target.value)} style={{ width: "100%", background: "transparent", color: "inherit", border: 0, font: "inherit" }}>
+                  {Object.entries(t.approval.regTypes).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            </label>
+            <label className="sx-field">
+              <span className="sx-auth__label">{t.approval.regNumberLabel}</span>
+              <span className="sx-field__box sx-field__box--plain">
+                <input required placeholder={t.approval.regPlaceholders[regType]} value={regNumber} onChange={(e) => setRegNumber(e.target.value)} autoCapitalize="characters" />
+              </span>
+            </label>
+          </div>
+
+          <label className="sx-field">
+            <span className="sx-auth__label">{t.approval.documentLabel}</span>
+            <span className="sx-field__box sx-field__box--plain">
+              <FileText size={16} />
+              <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={handleDocChange} style={{ width: "100%" }} />
+            </span>
+            <small style={{ color: "var(--s-muted)" }}>{t.approval.documentHelp}</small>
+          </label>
 
           <label className="sx-field">
             <span className="sx-auth__label">{t.auth.phoneOptional}</span>

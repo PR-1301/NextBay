@@ -1,5 +1,6 @@
 import pg from "pg";
 import { env } from "../config/env.js";
+import { APPROVAL_SCHEMA_SQL } from "./approvalSchema.js";
 
 const { Pool } = pg;
 
@@ -88,6 +89,9 @@ export async function ensureAuthSchema() {
     ALTER TABLE loans ADD COLUMN IF NOT EXISTS disputed_at TIMESTAMPTZ;
     ALTER TABLE loans ADD COLUMN IF NOT EXISTS dispute_reason TEXT;
   `);
+
+  // Company approval columns and tables. Existing units default to 'approved'.
+  await query(APPROVAL_SCHEMA_SQL);
 
   // One alert per holder per request. Older databases may already contain duplicates;
   // leave that data alone (dispatch also de-duplicates in code) and just report it.

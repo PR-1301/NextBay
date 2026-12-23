@@ -2,8 +2,11 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
 import { checkDbHealth, ensureAuthSchema } from "./db/pool.js";
+import { requireApprovedUnit } from "./middleware/approval.js";
 import { createRateLimiter, securityHeaders } from "./middleware/security.js";
+import { ensureAdminAccount } from "./services/adminAccount.js";
 import alertsRoutes from "./routes/alerts.js";
+import adminRoutes from "./routes/admin.js";
 import authRoutes from "./routes/auth.js";
 import eventsRoutes from "./routes/events.js";
 import handoversRoutes from "./routes/handovers.js";
@@ -32,10 +35,12 @@ app.use(express.json({ limit: "5mb" }));
 let schemaInitPromise = null;
 function ensureSchemaOnce() {
   if (!schemaInitPromise) {
-    schemaInitPromise = ensureAuthSchema().catch((err) => {
-      schemaInitPromise = null;
-      console.error("[db] Auth schema migration failed:", err.message);
-    });
+    schemaInitPromise = ensureAuthSchema()
+      .then(() => ensureAdminAccount())
+      .catch((err) => {
+        schemaInitPromise = null;
+        console.error("[db] Auth schema migration failed:", err.message);
+      });
   }
   return schemaInitPromise;
 }
@@ -65,6 +70,11 @@ app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/signup", authLimiter);
 app.use("/api/auth/demo", authLimiter);
 app.use("/api/auth", authRoutes);
+app.use("/api/admin/login", createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }));
+app.use("/api/admin", adminRoutes);
+
+// Everything below needs an approved company.
+app.use(["/api/stock", "/api/requests", "/api/alerts", "/api/handovers", "/api/loans", "/api/metrics", "/api/events"], requireApprovedUnit);
 app.use("/api/stock", stockRoutes);
 app.use("/api/requests", requestsRoutes);
 app.use("/api/alerts", alertsRoutes);

@@ -10,7 +10,8 @@ router.get("/cluster", async (req, res, next) => {
   try {
     const clusterId = String(req.query.clusterId || "").trim();
     const unitParams = clusterId ? [clusterId] : [];
-    const unitClusterWhere = clusterId ? `WHERE u.cluster_id = $1` : "";
+    // Only approved companies count toward cluster numbers and appear on the map.
+    const unitClusterWhere = clusterId ? `WHERE u.approval_status = 'approved' AND u.cluster_id = $1` : `WHERE u.approval_status = 'approved'`;
 
     const [
       unitStatsRes,

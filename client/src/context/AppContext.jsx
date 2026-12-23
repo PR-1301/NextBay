@@ -7,6 +7,7 @@ import {
   INITIAL_STOCK,
   MOCK_HOLDERS,
 } from "../data/mockData";
+import { approvalTranslations } from "../data/approvalTranslations";
 import { flowTranslations } from "../data/flowTranslations";
 import { translations } from "../data/translations";
 import { api, clearLegacyAuthTokens, connectEvents } from "../lib/api";
@@ -252,7 +253,7 @@ export function AppProvider({ children }) {
 
   const toggleTheme = () => setTheme((v) => (v === "light" ? "dark" : "light"));
 
-  const t = useMemo(() => ({ ...translations[lang], flow: flowTranslations[lang] }), [lang]);
+  const t = useMemo(() => ({ ...translations[lang], flow: flowTranslations[lang], approval: approvalTranslations[lang] }), [lang]);
 
   const [user, setUser] = useState(null);
   // 'live' talks to the backend and nothing else. 'demo' is the offline sample app and never
@@ -405,7 +406,9 @@ export function AppProvider({ children }) {
         const clientUser = toClientUser(me);
         setUser(clientUser);
         setAuthMode("live");
-        syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+        if (clientUser.unit.approvalStatus === "approved") {
+          syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+        }
       } catch {
         /* no active cookie session */
       } finally {
@@ -419,7 +422,7 @@ export function AppProvider({ children }) {
 
   // Real-time updates. Every event just re-reads the server state, and so does a reconnect.
   useEffect(() => {
-    if (!isLive || !unitId) return;
+    if (!isLive || !unitId || user?.unit?.approvalStatus === "pending" || user?.unit?.approvalStatus === "denied") return;
     const refetch = () => {
       syncClusterData(unitId, clusterId);
     };
@@ -437,14 +440,28 @@ export function AppProvider({ children }) {
       "loan:updated": refetch,
       "loan:reminder": refetch,
     });
-  }, [isLive, unitId, clusterId, syncClusterData]);
+  }, [isLive, unitId, clusterId, syncClusterData, user?.unit?.approvalStatus]);
 
   const enterLive = async (authPayload) => {
     const clientUser = toClientUser(authPayload);
     resetData();
     setUser(clientUser);
     setAuthMode("live");
-    await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+    // A company that is not approved yet cannot read cluster data.
+    if (clientUser.unit.approvalStatus === "approved") {
+      await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+    }
+    return clientUser;
+  };
+
+  /** Re-reads the account (approval status included). Opens the app once it is approved. */
+  const refreshApproval = async () => {
+    const me = await api.getMe();
+    const clientUser = toClientUser(me);
+    setUser(clientUser);
+    if (clientUser.unit.approvalStatus === "approved") {
+      await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+    }
     return clientUser;
   };
 
@@ -757,6 +774,7 @@ export function AppProvider({ children }) {
         authBooting,
         login,
         signup,
+        refreshApproval,
         loginAsDemo,
         switchRole,
         logout,

@@ -29,4 +29,15 @@ export const env = {
   groqVisionModel: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
   groqTextModel: process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
+  // Company approval: hidden admin account, created/updated at server start when both are set
+  adminUsername: (process.env.ADMIN_USERNAME || "").trim().toLowerCase(),
+  adminPassword: process.env.ADMIN_PASSWORD || "",
+  // Optional email (Brevo). When unset, emails are skipped and only logged on the server.
+  brevoApiKey: process.env.BREVO_API_KEY || "",
+  brevoSenderEmail: process.env.BREVO_SENDER_EMAIL || "",
+  brevoSenderName: process.env.BREVO_SENDER_NAME || "NextBay",
+  // Optional document storage (Supabase Storage, private bucket)
+  supabaseUrl: (process.env.SUPABASE_URL || "").replace(/\/+$/, ""),
+  supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+  supabaseBucket: process.env.SUPABASE_BUCKET || "company-documents",
 };
