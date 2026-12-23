@@ -1,5 +1,5 @@
 import { CountUp } from "../components/CountUp";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X, HandCoins, Handshake } from "lucide-react";
 import { useApp } from "../context/useApp";
 
@@ -31,6 +31,14 @@ export function LoansPage() {
       setBusy(false);
     }
   };
+
+  // Escape closes the payment dialog
+  useEffect(() => {
+    if (!payingLoan) return;
+    const onKey = (e) => e.key === "Escape" && setPayingLoan(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [payingLoan]);
 
   const handleMarkReturned = (id) => run(() => returnLoan(id));
 
@@ -151,7 +159,7 @@ export function LoansPage() {
                 </div>
               </div>
               <span style={{ fontSize: "0.75rem", fontWeight: 700, color: statusColor(loan.status) }}>
-                {loan.status}
+                {f.loanStatus[loan.status] || loan.status}
               </span>
             </div>
 
@@ -159,8 +167,8 @@ export function LoansPage() {
               {loan.status === "Settled"
                 ? `${t.loans.settledIssued} ${loan.dateIssued}`
                 : loan.daysLeft < 0
-                  ? `${Math.abs(loan.daysLeft)} ${t.loans.overdueSuffix}`
-                  : `${loan.daysLeft} ${t.loans.daysLeftSuffix}`}
+                  ? `${Math.abs(loan.daysLeft)} ${loan.type === "sell" ? f.daysOverduePay : t.loans.overdueSuffix}`
+                  : `${loan.daysLeft} ${loan.type === "sell" ? f.daysToPay : t.loans.daysLeftSuffix}`}
             </div>
 
             {loan.disputeReason && loan.status !== "Settled" && (
@@ -231,7 +239,7 @@ export function LoansPage() {
             padding: "16px",
           }}
         >
-          <div className="glass-panel modal-pop" style={{ width: "100%", maxWidth: "420px", borderRadius: "22px", padding: "24px" }}>
+          <div className="glass-panel modal-pop" role="dialog" aria-modal="true" aria-label={f.paymentReceived} style={{ width: "100%", maxWidth: "420px", borderRadius: "22px", padding: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
               <h3 className="font-display" style={{ fontSize: "1.2rem", color: "var(--c-strong)" }}>
                 {f.paymentReceived}
@@ -239,6 +247,8 @@ export function LoansPage() {
               <button
                 type="button"
                 onClick={() => setPayingLoan(null)}
+                aria-label={f.closeDialog}
+                autoFocus
                 className="btn-secondary"
                 style={{ width: "32px", height: "32px", padding: 0, borderRadius: "9999px" }}
               >

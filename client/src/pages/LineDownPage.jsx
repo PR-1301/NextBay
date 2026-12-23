@@ -34,7 +34,17 @@ export function LineDownPage() {
   const [queryText, setQueryText] = useState("");
   const [pickedPart, setPickedPart] = useState(null);
   const [qty, setQty] = useState(1);
-  const [machine, setMachine] = useState(user?.unit?.machines?.[0] || "Lathe Line 2");
+  // Start with the machine named last time; only demo units come with a ready-made list.
+  const machineKey = `nextbay-machine-${user?.unit?.id}`;
+  const [machine, setMachine] = useState(() => {
+    try {
+      const saved = localStorage.getItem(machineKey);
+      if (saved) return saved;
+    } catch {
+      /* storage unavailable */
+    }
+    return user?.isDemo ? user.unit.machines?.[0] || "" : "";
+  });
   const [pickedHolderId, setSelectedHolderId] = useState(null);
   const [pickedIds, setPickedIds] = useState(null);
   const [error, setError] = useState("");
@@ -84,7 +94,8 @@ export function LineDownPage() {
 
   // Check if unit already has matching part in own stock
   const firstWord = trimmedQuery.toLowerCase().split(" ")[0];
-  const ownStockMatch = firstWord
+  // Very short words ("a", "of") would match almost anything.
+  const ownStockMatch = firstWord.length >= 3
     ? stock.find(
         (s) =>
           (s.cleanedName.toLowerCase().includes(firstWord) ||
@@ -156,7 +167,12 @@ export function LineDownPage() {
               brand: pickedPart.brand || "Generic",
             }
           : undefined;
-      await startLineDown({ rawQuery: trimmedQuery, partKey, quantity: qty, machine });
+      await startLineDown({ rawQuery: trimmedQuery, partKey, quantity: qty, machine: machine.trim() });
+      try {
+        localStorage.setItem(machineKey, machine.trim());
+      } catch {
+        /* storage unavailable */
+      }
       setSelectedHolderId(null);
       setPickedIds(null);
       setView("matches");
@@ -427,9 +443,15 @@ export function LineDownPage() {
               <label style={{ display: "block", fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "6px" }}>
                 {t.lineDown.machineLabel}
               </label>
-              <select
+              <input
+                type="text"
                 value={machine}
                 onChange={(e) => setMachine(e.target.value)}
+                list="machine-names"
+                maxLength={60}
+                required
+                placeholder={f.machinePlaceholder}
+                aria-label={t.lineDown.machineLabel}
                 style={{
                   width: "100%",
                   padding: "11px 12px",
@@ -438,13 +460,12 @@ export function LineDownPage() {
                   border: "1px solid rgba(var(--c-tint), 0.14)",
                   color: "var(--c-strong)",
                 }}
-              >
-                {(user?.unit?.machines?.length ? user.unit.machines : ["Lathe Line 2", "CNC Milling #4"]).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
+              />
+              <datalist id="machine-names">
+                {(user?.unit?.machines || []).map((m) => (
+                  <option key={m} value={m} />
                 ))}
-              </select>
+              </datalist>
             </div>
           </div>
 

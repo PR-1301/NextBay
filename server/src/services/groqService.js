@@ -7,6 +7,7 @@ class GroqError extends Error {
   constructor(message, status = 502) {
     super(message);
     this.status = status;
+    this.expose = true; // these messages are written for the user and safe to show
   }
 }
 

@@ -2233,7 +2233,7 @@
 }
 @media (max-width: 960px) {
   .sx-auth__main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sx-auth__show {
     order: 2;
@@ -2687,4 +2687,14 @@
   .sx [data-anim="in"][data-kind="right"] {
     animation-name: sxm-up;
   }
+}
+
+/* Phones: with four steps only the current label fits, the others show their number or tick */
+@media (max-width: 560px) {
+  .sx-stepper li:not(.is-on) .sx-stepper__label {
+    display: none;
+  }
+}
+.sx-stepper__label {
+  font: inherit;
 }

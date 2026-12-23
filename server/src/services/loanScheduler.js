@@ -2,8 +2,9 @@ import { query } from "../db/pool.js";
 import { emitUnitEvent } from "./eventBus.js";
 import { sendLoanReminderToBorrower } from "./telegramBot.js";
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-let dailyTimer = null;
+// Hourly, so "due soon" and "overdue" are never a day late. Reminders are still limited to one per 20 hours.
+const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+let sweepTimer = null;
 
 export async function processLoanStatusesAndReminders() {
   // 1. Flag open loans due within 48 hours as 'due_soon'
@@ -80,9 +81,9 @@ export async function processLoanStatusesAndReminders() {
 }
 
 export function startLoanScheduler() {
-  if (dailyTimer) return;
+  if (sweepTimer) return;
 
-  // Run once shortly after startup, then every 24 hours
+  // Run once shortly after startup, then every hour
   const startupDelay = setTimeout(() => {
     processLoanStatusesAndReminders().catch((err) =>
       console.warn("[loanScheduler] Initial sweep failed:", err.message)
@@ -90,17 +91,17 @@ export function startLoanScheduler() {
   }, 5000);
   startupDelay.unref?.();
 
-  dailyTimer = setInterval(() => {
+  sweepTimer = setInterval(() => {
     processLoanStatusesAndReminders().catch((err) =>
-      console.warn("[loanScheduler] Daily sweep failed:", err.message)
+      console.warn("[loanScheduler] Sweep failed:", err.message)
     );
-  }, ONE_DAY_MS);
-  dailyTimer.unref?.();
+  }, SWEEP_INTERVAL_MS);
+  sweepTimer.unref?.();
 }
 
 export function stopLoanScheduler() {
-  if (dailyTimer) {
-    clearInterval(dailyTimer);
-    dailyTimer = null;
+  if (sweepTimer) {
+    clearInterval(sweepTimer);
+    sweepTimer = null;
   }
 }

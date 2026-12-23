@@ -3,6 +3,7 @@ import express from "express";
 import { query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { acceptRequestOffer } from "../services/handoverService.js";
+import { cleanText, clampInt } from "../services/input.js";
 import { findMatchesForRequest } from "../services/matcher.js";
 import { normalizePartDeterministic } from "../services/partNormalizer.js";
 import { dispatchWave, WAVE_TIMEOUT_MS } from "../services/waveService.js";
@@ -33,8 +34,12 @@ function waveExpiresAt(alerts) {
 router.post("/", async (req, res, next) => {
   try {
     const { rawQuery, partKey, quantity = 1, machine = "" } = req.body || {};
-    if (!rawQuery || !String(rawQuery).trim()) {
+    const queryText = typeof rawQuery === "string" ? rawQuery.trim() : "";
+    if (!queryText) {
       return res.status(400).json({ error: "rawQuery is required" });
+    }
+    if (queryText.length > 200) {
+      return res.status(400).json({ error: "Describe the part in 200 characters or fewer" });
     }
 
     const { rows: unitRows } = await query(`SELECT unit_type FROM units WHERE id = $1`, [req.auth.unitId]);
@@ -44,8 +49,8 @@ router.post("/", async (req, res, next) => {
 
     const matchResult = await findMatchesForRequest({
       requesterUnitId: req.auth.unitId,
-      rawQuery: String(rawQuery).trim(),
-      partKey,
+      rawQuery: queryText,
+      partKey: partKey && typeof partKey === "object" ? partKey : undefined,
     });
 
     const id = `req-${crypto.randomUUID().slice(0, 8)}`;
@@ -56,10 +61,10 @@ router.post("/", async (req, res, next) => {
       [
         id,
         req.auth.unitId,
-        machine,
-        String(rawQuery).trim(),
+        cleanText(machine, 100),
+        queryText,
         JSON.stringify(matchResult.normalizedPartKey),
-        Math.max(1, Number.parseInt(quantity, 10) || 1),
+        clampInt(quantity, 1, 100000),
       ]
     );
 

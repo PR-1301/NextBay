@@ -54,6 +54,11 @@ async function apiFetch(path, { method = "GET", body, headers = {} } = {}) {
     if (res.status >= 500 && !isJson) {
       throw unreachable();
     }
+    // Sign-in and admin calls have their own handling; anything else with 401 means the session ended.
+    if (typeof window !== "undefined" && !path.startsWith("/api/admin") && !path.startsWith("/api/auth/login")) {
+      if (res.status === 401) window.dispatchEvent(new CustomEvent("nextbay:session-expired"));
+      if (res.status === 403 && data?.code === "APPROVAL_REQUIRED") window.dispatchEvent(new CustomEvent("nextbay:approval-changed"));
+    }
     const err = new Error(data?.error || `Request failed (${res.status})`);
     err.status = res.status;
     err.data = data;
@@ -108,6 +113,7 @@ export const api = {
   demoLogin: (payload) => apiFetch("/api/auth/demo", { method: "POST", body: payload }),
   logout: () => apiFetch("/api/auth/logout", { method: "POST" }),
   getMe: () => apiFetch("/api/auth/me"),
+  changePassword: (payload) => apiFetch("/api/auth/password", { method: "POST", body: payload }),
 
   // Company approval
   getVerification: () => apiFetch("/api/auth/verification"),
@@ -204,8 +210,6 @@ export function connectEvents(handlers = {}) {
   if (typeof EventSource === "undefined") return () => {};
 
   const url = `${API_BASE}/api/events`;
-  const es = new EventSource(url, { withCredentials: true });
-
   const eventNames = [
     "connected",
     "alert:incoming",
@@ -221,22 +225,44 @@ export function connectEvents(handlers = {}) {
     "loan:reminder",
   ];
 
-  eventNames.forEach((name) => {
-    es.addEventListener(name, (ev) => {
-      try {
-        const parsed = ev.data ? JSON.parse(ev.data) : null;
-        handlers[name]?.(parsed);
-      } catch {
-        /* ignore malformed event payload */
-      }
-    });
-  });
+  let es = null;
+  let retry = null;
+  let delay = 2000;
+  let stopped = false;
 
-  es.onerror = () => {
-    handlers.error?.();
+  const open = () => {
+    es = new EventSource(url, { withCredentials: true });
+    eventNames.forEach((name) => {
+      es.addEventListener(name, (ev) => {
+        try {
+          const parsed = ev.data ? JSON.parse(ev.data) : null;
+          handlers[name]?.(parsed);
+        } catch {
+          /* ignore malformed event payload */
+        }
+      });
+    });
+    es.onopen = () => {
+      delay = 2000;
+      handlers.open?.();
+    };
+    es.onerror = () => {
+      handlers.error?.();
+      // The browser retries a dropped stream by itself, but gives up for good after an error
+      // response (such as a 502 while the server restarts). Start a new stream in that case.
+      if (es.readyState === EventSource.CLOSED && !stopped) {
+        handlers.closed?.();
+        clearTimeout(retry);
+        retry = setTimeout(open, delay);
+        delay = Math.min(delay * 2, 30000);
+      }
+    };
   };
+  open();
 
   return () => {
+    stopped = true;
+    clearTimeout(retry);
     es.close();
   };
 }

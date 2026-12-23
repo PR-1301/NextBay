@@ -155,12 +155,15 @@ export async function acceptRequestOffer({
     }
 
     const { rows: holderRows } = await client.query(
-      `SELECT id, company_name, name, unit_type, address, phone, lat, lng, telegram_chat_id
+      `SELECT id, company_name, name, unit_type, address, phone, lat, lng, telegram_chat_id, approval_status
        FROM units WHERE id = $1`,
       [winningHolderId]
     );
     if (holderRows.length === 0) {
       throw httpError(404, "Holder unit not found");
+    }
+    if (holderRows[0].approval_status !== "approved") {
+      throw httpError(409, "This company is no longer approved. Choose another offer.");
     }
     const holderUnit = holderRows[0];
 
@@ -697,6 +700,7 @@ export async function regeneratePickupCode({ handoverId, actorUnitId }) {
 export async function cancelHandover({ handoverId, actorUnitId }) {
   const client = await pool.connect();
   let row;
+  let askedAgain = [];
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
@@ -716,7 +720,23 @@ export async function cancelHandover({ handoverId, actorUnitId }) {
       throw httpError(400, "Only a handover that is still awaiting pickup can be cancelled");
     }
     await client.query(`DELETE FROM handovers WHERE id = $1`, [handoverId]);
-    await client.query(`UPDATE requests SET status = 'cancelled' WHERE id = $1`, [row.request_id]);
+    if (actorUnitId === row.requester_unit_id) {
+      await client.query(`UPDATE requests SET status = 'cancelled' WHERE id = $1`, [row.request_id]);
+    } else {
+      // The supplier backed out: the line is still down, so the request opens again.
+      await client.query(`UPDATE requests SET status = 'matched', confirmed_at = NULL WHERE id = $1`, [row.request_id]);
+      await client.query(
+        `UPDATE wave_alerts SET status = 'no', responded_at = NOW() WHERE request_id = $1 AND holder_unit_id = $2`,
+        [row.request_id, row.winning_holder_id]
+      );
+      // Accepting the offer closed everyone else's alert. Open those again so they can still reply.
+      ({ rows: askedAgain } = await client.query(
+        `UPDATE wave_alerts SET status = 'sent', responded_at = NULL
+         WHERE request_id = $1 AND status = 'expired'
+         RETURNING holder_unit_id`,
+        [row.request_id]
+      ));
+    }
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -726,5 +746,6 @@ export async function cancelHandover({ handoverId, actorUnitId }) {
   }
   emitUnitEvent(row.requester_unit_id, "handover:cancelled", { handoverId });
   emitUnitEvent(row.winning_holder_id, "handover:cancelled", { handoverId });
+  askedAgain.forEach((a) => emitUnitEvent(a.holder_unit_id, "alert:incoming", { requestId: row.request_id }));
   return { cancelled: true };
 }

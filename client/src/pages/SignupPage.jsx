@@ -188,7 +188,6 @@ export function SignupPage() {
         city: v.city.trim(),
         state: v.stateName,
         pincode: v.pincode.trim(),
-        machines: v.role === "factory" ? ["Lathe Line 2", "CNC Milling #4", "Hydraulic Press A"] : [],
       });
       if (docFile) {
         // The account exists now. If the upload fails, the waiting screen lets them retry.
@@ -357,7 +356,7 @@ export function SignupPage() {
             <div className="sx-auth__two">
               <Field id="su-city" label={a.cityLabel} error={errors.city}>
                 <span className="sx-field__box sx-field__box--plain">
-                  <input id="su-city" name="city" maxLength={80} value={v.city} onChange={setField("city")} autoComplete="address-level2" aria-invalid={Boolean(errors.city)} />
+                  <input id="su-city" name="city" placeholder="e.g. Pune" maxLength={80} value={v.city} onChange={setField("city")} autoComplete="address-level2" aria-invalid={Boolean(errors.city)} />
                 </span>
               </Field>
               <Field id="su-pin" label={a.pincodeLabel} error={errors.pincode}>

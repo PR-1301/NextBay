@@ -199,12 +199,11 @@ export function DealerRequestsPage() {
                           cursor: "pointer",
                           fontWeight: 700,
                           fontSize: "0.82rem",
-                          textTransform: "capitalize",
                           background: mode === m ? "var(--brand-accent)" : "rgba(var(--c-tint), 0.08)",
                           color: mode === m ? "#0B1428" : "var(--c-strong)",
                         }}
                       >
-                        {m}
+                        {m === "sell" ? f.sellMode : f.lendMode}
                       </button>
                     ))}
                   </div>

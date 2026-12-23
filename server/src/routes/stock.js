@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { pool, query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { normalizePartsBatch, scanRegisterImage } from "../services/groqService.js";
+import { cleanText } from "../services/input.js";
 import { normalizePartDeterministic } from "../services/partNormalizer.js";
 
 const router = express.Router();
@@ -15,6 +16,9 @@ const upload = multer({
 });
 
 router.use(requireAuth);
+
+const SCAN_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMPORT_ROWS = 500;
 
 function formatStockRow(row) {
   return {
@@ -43,7 +47,7 @@ function pickField(record, candidates) {
   return undefined;
 }
 
-function parseSpreadsheetBuffer(buffer, originalName = "") {
+export function parseSpreadsheetBuffer(buffer, originalName = "") {
   const lower = originalName.toLowerCase();
   if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
     const wb = XLSX.read(buffer, { type: "buffer" });
@@ -52,6 +56,7 @@ function parseSpreadsheetBuffer(buffer, originalName = "") {
     return XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: "" });
   }
   return parseCsv(buffer.toString("utf8"), {
+    bom: true,
     columns: true,
     skip_empty_lines: true,
     trim: true,
@@ -90,8 +95,9 @@ router.get("/catalog", async (req, res, next) => {
               MIN(dimensions) AS dimensions,
               MIN(variant) AS variant,
               COUNT(DISTINCT unit_id)::int AS units
-       FROM stock_items
-       WHERE shared = TRUE AND unit_id <> $1
+       FROM stock_items si
+       JOIN units un ON un.id = si.unit_id AND un.approval_status = 'approved'
+       WHERE si.shared = TRUE AND si.unit_id <> $1
        GROUP BY LOWER(TRIM(cleaned_name))
        ORDER BY units DESC, name ASC
        LIMIT 3000`,
@@ -131,8 +137,11 @@ router.post("/scan", upload.single("file"), async (req, res, next) => {
       mimeType = req.file.mimetype || "image/jpeg";
     }
 
-    if (!base64) {
+    if (!base64 || typeof base64 !== "string") {
       return res.status(400).json({ error: "Provide an image file or imageBase64" });
+    }
+    if (!SCAN_MIME_TYPES.includes(mimeType)) {
+      return res.status(415).json({ error: "The register photo must be a JPG, PNG or WebP image" });
     }
 
     const rows = await scanRegisterImage({ base64, mimeType });
@@ -147,21 +156,24 @@ router.post("/scan", upload.single("file"), async (req, res, next) => {
 // POST /api/stock/import — deterministic CSV/XLSX parse + batch normalization
 router.post("/import", upload.single("file"), async (req, res, next) => {
   try {
-    let records = [];
-    if (req.file) {
-      records = parseSpreadsheetBuffer(req.file.buffer, req.file.originalname);
-    } else if (req.body?.csvText) {
-      records = parseCsv(String(req.body.csvText), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true,
-      });
-    } else {
+    if (!req.file && !req.body?.csvText) {
       return res.status(400).json({ error: "Provide a .csv/.xlsx file or csvText" });
+    }
+    let records = [];
+    try {
+      records = req.file
+        ? parseSpreadsheetBuffer(req.file.buffer, req.file.originalname)
+        : parseCsv(String(req.body.csvText), { bom: true, columns: true, skip_empty_lines: true, trim: true });
+    } catch {
+      // The file is at fault, not the server: say so.
+      return res.status(400).json({ error: "The file could not be read. Check that it is a valid CSV or Excel file." });
     }
 
     if (records.length === 0) {
       return res.json({ rows: [], lowConfidenceCount: 0 });
+    }
+    if (records.length > MAX_IMPORT_ROWS) {
+      return res.status(413).json({ error: `Import at most ${MAX_IMPORT_ROWS} rows at a time. Split the file and try again.` });
     }
 
     const extracted = records
@@ -208,6 +220,9 @@ router.post("/", async (req, res, next) => {
   if (inputItems.length === 0 || !inputItems[0]) {
     return res.status(400).json({ error: "Provide item fields or items array" });
   }
+  if (inputItems.length > 500) {
+    return res.status(400).json({ error: "Add at most 500 items at a time" });
+  }
 
   const client = await pool.connect();
   try {
@@ -215,13 +230,13 @@ router.post("/", async (req, res, next) => {
     const inserted = [];
 
     for (const item of inputItems) {
-      const rawText = String(item?.rawText || item?.cleanedName || "").trim();
+      const rawText = cleanText(item?.rawText, 200) || cleanText(item?.cleanedName, 200);
       if (!rawText) continue;
 
       const norm = item?.partKey && item?.cleanedName ? null : normalizePartDeterministic(rawText);
       const pk = item?.partKey || norm.partKey;
-      const cleanedName = String(item?.cleanedName || norm.cleanedName).trim();
-      const unitMeasure = String(item?.unit || "pcs").trim() || "pcs";
+      const cleanedName = cleanText(item?.cleanedName, 200) || norm?.cleanedName || rawText;
+      const unitMeasure = cleanText(item?.unit, 20) || "pcs";
       const shared = item?.shared !== undefined ? Boolean(item.shared) : true;
       const id = `stk-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -270,7 +285,8 @@ router.patch("/:id", async (req, res, next) => {
     }
 
     const cur = existing[0];
-    const pk = req.body?.partKey || {};
+    const pk = req.body?.partKey && typeof req.body.partKey === "object" ? req.body.partKey : {};
+    const field = (value, fallback, max) => (typeof value === "string" ? value.trim().slice(0, max) : fallback);
     const shared = req.body?.shared !== undefined ? Boolean(req.body.shared) : cur.shared;
 
     const { rows } = await query(
@@ -288,14 +304,14 @@ router.patch("/:id", async (req, res, next) => {
        WHERE id = $10 AND unit_id = $11
        RETURNING *`,
       [
-        req.body?.rawText ?? cur.raw_text,
-        req.body?.cleanedName ?? cur.cleaned_name,
-        pk.category ?? cur.category,
-        pk.code ?? cur.part_code,
-        pk.dimensions ?? cur.dimensions,
-        pk.variant ?? cur.variant,
-        pk.brand ?? cur.brand,
-        req.body?.unit ?? cur.unit_measure,
+        field(req.body?.rawText, cur.raw_text, 200) || cur.raw_text,
+        field(req.body?.cleanedName, cur.cleaned_name, 200) || cur.cleaned_name,
+        field(pk.category, cur.category, 60),
+        field(pk.code, cur.part_code, 60),
+        field(pk.dimensions, cur.dimensions, 60),
+        field(pk.variant, cur.variant, 60),
+        field(pk.brand, cur.brand, 60),
+        field(req.body?.unit, cur.unit_measure, 20) || cur.unit_measure,
         shared,
         id,
         req.auth.unitId,

@@ -188,6 +188,11 @@ TELEGRAM_BOT_TOKEN=your-telegram-bot-token   # optional, the app works without i
 # How far (km, straight line) a supplier can be from the company that needs the part. Default 50.
 MATCH_RADIUS_KM=50
 
+# Number of proxies in front of the server, so the login rate limit counts each visitor
+# separately. Render alone = 1. With the Vercel rewrite in front of Render (the setup in
+# client/vercel.json) use 2. Too high a number lets a visitor fake their address.
+TRUST_PROXY=2
+
 # Company approval. New companies wait for an admin decision before they can use the app.
 ADMIN_USERNAME=choose-an-admin-username      # hidden admin page at /admin/login (not linked in the UI)
 ADMIN_PASSWORD=at-least-10-characters

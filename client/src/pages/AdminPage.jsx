@@ -88,7 +88,7 @@ function CompanyDetail({ id, a, onChanged }) {
         <div><dt>{a.contact}</dt><dd>{c.contactName || "—"}<br />{c.email || "—"}<br />{c.phone || ""}</dd></div>
         <div><dt>{a.addressTitle}</dt><dd>{c.address || "—"}<br /><span className="adm-muted">{c.district ? `${c.district} · ` : ""}{c.geoPrecision || "—"}</span></dd></div>
         <div><dt>{a.unitType}</dt><dd>{c.unitType}{c.isDemo ? " (demo)" : ""}</dd></div>
-        <div><dt>{a.submittedOn}</dt><dd>{c.submittedAt ? new Date(c.submittedAt).toLocaleString() : "—"}</dd></div>
+        <div><dt>{a.submittedOn}</dt><dd>{c.submittedAt ? new Date(c.submittedAt).toLocaleString("en-IN") : "—"}</dd></div>
       </dl>
 
       <h3>{a.autoChecks}</h3>
@@ -172,7 +172,7 @@ function CompanyDetail({ id, a, onChanged }) {
           <ul className="adm-history">
             {data.history.map((h, i) => (
               <li key={i}>
-                <b>{h.action.replace("_", " ")}</b> <span>{h.actor || ""}</span> <time>{new Date(h.at).toLocaleString()}</time>
+                <b>{h.action.replace("_", " ")}</b> <span>{h.actor || ""}</span> <time>{new Date(h.at).toLocaleString("en-IN")}</time>
                 {h.reason && <em>{h.reason}</em>}
               </li>
             ))}
@@ -236,13 +236,14 @@ export function AdminPage() {
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
           <button
             type="button"
-            className="sx-chip-btn"
+            className="sx-chip-btn adm-signout"
+            aria-label={a.adminSignOut}
             onClick={async () => {
               await api.adminLogout().catch(() => {});
               navigate("/admin/login", { replace: true });
             }}
           >
-            <LogOut size={14} /> {a.adminSignOut}
+            <LogOut size={14} /> <span>{a.adminSignOut}</span>
           </button>
         </div>
       </header>
@@ -271,7 +272,7 @@ export function AdminPage() {
                   <span>{c.regType ? `${a.regTypes[c.regType]} · ${c.regNumber}` : c.unitType}</span>
                   <span className="adm-list__meta">
                     <i className={`adm-dot adm-dot--${c.autoChecks?.summary || "review"}`} />
-                    {c.submittedAt ? new Date(c.submittedAt).toLocaleDateString() : ""}
+                    {c.submittedAt ? new Date(c.submittedAt).toLocaleDateString("en-IN") : ""}
                     <span className={`adm-pill adm-pill--${c.approvalStatus}`}>{c.approvalStatus}</span>
                   </span>
                 </button>
@@ -280,7 +281,7 @@ export function AdminPage() {
           </ul>
         </section>
         <section className="adm-pane">
-          {selected ? <CompanyDetail key={selected} id={selected} a={a} onChanged={load} /> : <div className="adm-detail adm-detail--empty adm-muted">{a.adminTitle}</div>}
+          {selected ? <CompanyDetail key={selected} id={selected} a={a} onChanged={load} /> : <div className="adm-detail adm-detail--empty adm-muted">{a.selectCompany}</div>}
         </section>
       </main>
     </div>

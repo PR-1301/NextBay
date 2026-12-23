@@ -37,6 +37,10 @@ const documentUpload = {
     }),
 };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_USERNAME = 40;
+const MAX_PASSWORD = 128;
+// Compared against when a login names an unknown user, so both paths cost the same.
+const DUMMY_HASH = hashPassword("not-a-real-password");
 
 function formatAuthResponse(row) {
   return {
@@ -98,20 +102,38 @@ router.post("/signup", async (req, res, next) => {
     regNumber = "",
   } = req.body || {};
 
-  const normalizedUsername = String(username || "").trim().toLowerCase();
-  const resolvedCompany = (companyName || unitName || "").trim();
-  const resolvedUnit = (unitName || companyName || "").trim();
+  // Only plain strings are accepted; anything else (numbers, objects, arrays) is treated as empty.
+  const asText = (v) => (typeof v === "string" ? v.trim() : "");
+  const normalizedUsername = asText(username).toLowerCase();
+  const resolvedCompany = asText(companyName) || asText(unitName);
+  const resolvedUnit = asText(unitName) || asText(companyName);
+  const contact = asText(contactName);
+  const phoneText = asText(phone);
 
-  if (!normalizedUsername || normalizedUsername.length < 3 || !/^[a-z0-9._-]+$/.test(normalizedUsername)) {
+  if (
+    !normalizedUsername ||
+    normalizedUsername.length < 3 ||
+    normalizedUsername.length > MAX_USERNAME ||
+    !/^[a-z0-9._-]+$/.test(normalizedUsername)
+  ) {
     return res.status(400).json({
       error: "username must be at least 3 characters (letters, numbers, ., _, -)",
     });
   }
-  if (!password || String(password).length < 6) {
+  if (typeof password !== "string" || password.length < 6) {
     return res.status(400).json({ error: "password must be at least 6 characters" });
   }
-  if (!resolvedCompany || !contactName) {
+  if (password.length > MAX_PASSWORD) {
+    return res.status(400).json({ error: `password must be ${MAX_PASSWORD} characters or fewer` });
+  }
+  if (!resolvedCompany || !contact) {
     return res.status(400).json({ error: "companyName (or unitName) and contactName are required" });
+  }
+  if (resolvedCompany.length > 120 || resolvedUnit.length > 120 || contact.length > 80) {
+    return res.status(400).json({ error: "Company, unit and contact names are too long" });
+  }
+  if (phoneText && !/^[0-9+()\-\s]{6,20}$/.test(phoneText)) {
+    return res.status(400).json({ error: "phone must be 6-20 digits (spaces, +, -, ( ) allowed)" });
   }
   if (!VALID_UNIT_TYPES.includes(unitType)) {
     return res
@@ -119,7 +141,7 @@ router.post("/signup", async (req, res, next) => {
       .json({ error: `Invalid unitType. Must be one of: ${VALID_UNIT_TYPES.join(", ")}` });
   }
 
-  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedEmail = asText(email).toLowerCase();
   if (!EMAIL_PATTERN.test(normalizedEmail) || normalizedEmail.length > 200) {
     return res.status(400).json({ error: "A valid email address is required" });
   }
@@ -149,7 +171,11 @@ router.post("/signup", async (req, res, next) => {
 
   const unitId = `unit-${crypto.randomUUID().slice(0, 8)}`;
   const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
-  const passwordHash = hashPassword(String(password));
+  const passwordHash = hashPassword(password);
+  const downtimeCost = Math.min(Math.max(Number(hourlyDowntimeCost) || 0, 0), 100_000_000);
+  const machineList = Array.isArray(machines)
+    ? machines.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim().slice(0, 60)).slice(0, 30)
+    : [];
 
   const client = await pool.connect();
   try {
@@ -188,9 +214,9 @@ router.post("/signup", async (req, res, next) => {
         verified.lat,
         verified.lng,
         fullAddress,
-        phone,
-        Number(hourlyDowntimeCost) || 0,
-        JSON.stringify(Array.isArray(machines) ? machines : []),
+        phoneText,
+        downtimeCost,
+        JSON.stringify(machineList),
         normalizedEmail,
         regType,
         registration.value,
@@ -211,7 +237,7 @@ router.post("/signup", async (req, res, next) => {
     await client.query(
       `INSERT INTO users (id, unit_id, name, username, password_hash, is_demo)
        VALUES ($1, $2, $3, $4, $5, FALSE)`,
-      [userId, unitId, contactName.trim(), normalizedUsername, passwordHash]
+      [userId, unitId, contact, normalizedUsername, passwordHash]
     );
 
     const { rows } = await client.query(`${AUTH_SELECT} WHERE u.id = $1`, [userId]);
@@ -249,10 +275,13 @@ router.post("/signup", async (req, res, next) => {
 router.post("/login", async (req, res, next) => {
   try {
     const { username, password, rememberMe = true } = req.body || {};
-    const normalizedUsername = String(username || "").trim().toLowerCase();
+    const normalizedUsername = typeof username === "string" ? username.trim().toLowerCase() : "";
 
-    if (!normalizedUsername || !password) {
+    if (!normalizedUsername || typeof password !== "string" || !password) {
       return res.status(400).json({ error: "Username and password are required" });
+    }
+    if (normalizedUsername.length > MAX_USERNAME || password.length > MAX_PASSWORD) {
+      return res.status(401).json({ error: "Invalid username or password" });
     }
 
     const { rows } = await query(
@@ -261,7 +290,9 @@ router.post("/login", async (req, res, next) => {
     );
 
     const row = rows[0];
-    if (!row || !verifyPassword(String(password), row.password_hash)) {
+    // Hash even when the user is unknown, so response time does not reveal which usernames exist.
+    const passwordOk = verifyPassword(password, row ? row.password_hash : DUMMY_HASH);
+    if (!row || !passwordOk) {
       return res.status(401).json({ error: "Invalid username or password" });
     }
 
@@ -344,6 +375,37 @@ router.get("/me", requireAuth, async (req, res, next) => {
     }
 
     return res.json(formatAuthResponse(rows[0]));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/auth/password — change your own password (the current one is required)
+router.post("/password", requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > MAX_PASSWORD) {
+      return res.status(400).json({ error: "Current password is incorrect" });
+    }
+    if (typeof newPassword !== "string" || newPassword.length < 6 || newPassword.length > MAX_PASSWORD) {
+      return res.status(400).json({ error: `New password must be 6 to ${MAX_PASSWORD} characters` });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ error: "New password must be different from the current one" });
+    }
+
+    const { rows } = await query(`SELECT password_hash, is_demo FROM users WHERE id = $1`, [req.auth.userId]);
+    const row = rows[0];
+    if (!row || row.is_demo || !row.password_hash) {
+      return res.status(400).json({ error: "Demo accounts do not have a password" });
+    }
+    // 400, not 401: the session is fine, and the app treats 401 as "signed out".
+    if (!verifyPassword(currentPassword, row.password_hash)) {
+      return res.status(400).json({ error: "Current password is incorrect" });
+    }
+
+    await query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [hashPassword(newPassword), req.auth.userId]);
+    return res.json({ ok: true });
   } catch (err) {
     return next(err);
   }

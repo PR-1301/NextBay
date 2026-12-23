@@ -3,6 +3,7 @@ import express from "express";
 import { env } from "./config/env.js";
 import { checkDbHealth, ensureAuthSchema } from "./db/pool.js";
 import { requireApprovedUnit } from "./middleware/approval.js";
+import { errorHandler } from "./middleware/errors.js";
 import { createRateLimiter, securityHeaders } from "./middleware/security.js";
 import { ensureAdminAccount } from "./services/adminAccount.js";
 import alertsRoutes from "./routes/alerts.js";
@@ -20,6 +21,10 @@ import { startWaveScheduler } from "./services/waveService.js";
 
 const app = express();
 app.disable("x-powered-by");
+// Behind Render/Vercel the real client address is in X-Forwarded-For. Without this every visitor
+// shares one IP, so the login rate limit would lock everybody out together.
+// TRUST_PROXY = number of proxy hops in front of the app (Render alone: 1).
+app.set("trust proxy", env.trustProxy);
 app.use(securityHeaders);
 
 app.use(
@@ -69,6 +74,8 @@ const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/signup", authLimiter);
 app.use("/api/auth/demo", authLimiter);
+// Guessing the current password from a stolen session is limited separately.
+app.use("/api/auth/password", createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }));
 app.use("/api/auth", authRoutes);
 app.use("/api/admin/login", createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }));
 app.use("/api/admin", adminRoutes);
@@ -87,13 +94,7 @@ app.use((_req, res) => {
   res.status(404).json({ error: "Route not found" });
 });
 
-app.use((err, _req, res, _next) => {
-  console.error("[server] Error:", err);
-  const status = err.status || 500;
-  res.status(status).json({
-    error: err.message || "Internal server error",
-  });
-});
+app.use(errorHandler);
 
 async function startServer() {
   try {

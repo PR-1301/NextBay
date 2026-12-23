@@ -214,7 +214,7 @@ export function MonitorPage() {
             <div className="hbar-chart">
               {loanGroups.map((g, i) => (
                 <div key={g.st} className="hbar-chart__row">
-                  <span className="hbar-chart__label">{g.st}</span>
+                  <span className="hbar-chart__label">{t.flow.loanStatus[g.st]}</span>
                   <span className="hbar-chart__track">
                     <span className="hbar-chart__fill" style={{ "--w": `${(g.value / loanMax) * 100}%`, "--c": g.color, animationDelay: `${i * 90}ms` }} />
                   </span>

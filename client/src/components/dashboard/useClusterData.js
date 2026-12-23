@@ -31,8 +31,8 @@ export function useClusterData() {
             id: a.id,
             tone: "danger",
             title: fmt(d.ops.incoming, { unit: a.requesterUnit, part: a.neededPart }),
-            meta: `${a.urgency} · ${a.distanceKm} km`,
-            sub: fmt(d.ops.yourMatch, { stock: a.yourStockMatch }),
+            meta: a.distanceKm === "—" ? a.urgency : `${a.urgency} · ${a.distanceKm} km`,
+            sub: a.matchType === "Live" ? fmt(d.ops.neededFor, { machine: a.yourStockMatch }) : fmt(d.ops.yourMatch, { stock: a.yourStockMatch }),
             to: "/app/requests",
           })
         );
@@ -60,7 +60,7 @@ export function useClusterData() {
         alerts.push({
           id: `loan-${l.id}`,
           tone: "danger",
-          title: fmt(d.ops.overdue, { part: l.partName, unit: l.otherUnit }),
+          title: fmt(l.type === "sell" ? d.ops.overduePay : d.ops.overdue, { part: l.partName, unit: l.otherUnit }),
           meta: `${Math.abs(l.daysLeft)}d`,
           to: "/app/loans",
         });
@@ -68,7 +68,7 @@ export function useClusterData() {
         alerts.push({
           id: `loan-${l.id}`,
           tone: "warning",
-          title: fmt(d.ops.dueSoon, { part: l.partName, d: l.daysLeft }),
+          title: fmt(l.type === "sell" ? d.ops.duePay : d.ops.dueSoon, { part: l.partName, d: l.daysLeft }),
           meta: l.otherUnit,
           to: "/app/loans",
         });

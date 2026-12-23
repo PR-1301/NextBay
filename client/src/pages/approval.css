@@ -78,3 +78,12 @@
 .sx-signup__fix { margin: 0; }
 .sx-signup__nav { display: flex; gap: 10px; margin-top: 4px; }
 .sx-signup__next { flex: 1; }
+
+/* Phones: one row for title and controls, and no empty detail box under the list */
+@media (max-width: 560px) {
+  .adm .sx-auth__bar { gap: 8px; }
+  .adm .sx-auth__bar > :not(.adm-title):not(.sx-nav__actions) { display: none; }
+  .adm-title { white-space: nowrap; font-size: 0.9rem; }
+  .adm-signout span { display: none; }
+  .adm-pane:has(.adm-detail--empty.adm-muted) { display: none; }
+}

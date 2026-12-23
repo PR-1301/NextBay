@@ -1,4 +1,5 @@
 import express from "express";
+import { parseAmount } from "../services/input.js";
 import { pool, query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { emitUnitEvent } from "../services/eventBus.js";
@@ -216,10 +217,14 @@ router.post("/:id/settle", async (req, res, next) => {
       return res.status(400).json({ error: "Loan is already settled" });
     }
 
-    const amountPaid =
-      req.body?.amountPaid !== undefined
-        ? Math.max(0, Number(req.body.amountPaid) || 0)
-        : Number(loan.agreed_price || 0) + Number(loan.lending_fee || 0);
+    let amountPaid = Number(loan.agreed_price || 0) + Number(loan.lending_fee || 0);
+    if (req.body?.amountPaid !== undefined) {
+      amountPaid = parseAmount(req.body.amountPaid);
+      if (amountPaid === null) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "amountPaid must be a number between 0 and 10,00,00,000" });
+      }
+    }
 
     const onTime = !loan.due_date || new Date(loan.due_date).getTime() >= Date.now();
     const trustDelta = onTime ? 1 : -1;

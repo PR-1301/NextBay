@@ -22,6 +22,7 @@ export const env = {
   databaseUrl: process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL || "",
   directDatabaseUrl: process.env.DATABASE_URL || process.env.DATABASE_URL_POOLED || "",
   jwtSecret,
+  trustProxy: Number.isInteger(Number(process.env.TRUST_PROXY)) && process.env.TRUST_PROXY !== "" ? Number(process.env.TRUST_PROXY) : nodeEnv === "production" ? 1 : 0,
   clientOrigin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
   enableDemoAuth:
     process.env.ENABLE_DEMO_AUTH === "true" || (process.env.ENABLE_DEMO_AUTH !== "false" && nodeEnv !== "production"),

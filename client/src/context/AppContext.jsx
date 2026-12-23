@@ -420,13 +420,35 @@ export function AppProvider({ children }) {
     };
   }, [syncClusterData]);
 
+  // True once live updates have been down for a few seconds.
+  const [liveDown, setLiveDown] = useState(false);
+
   // Real-time updates. Every event just re-reads the server state, and so does a reconnect.
   useEffect(() => {
     if (!isLive || !unitId || user?.unit?.approvalStatus === "pending" || user?.unit?.approvalStatus === "denied") return;
+    // One action can raise several events at once; wait a moment and read the state a single time.
+    let timer = null;
     const refetch = () => {
-      syncClusterData(unitId, clusterId);
+      clearTimeout(timer);
+      timer = setTimeout(() => syncClusterData(unitId, clusterId), 250);
     };
-    return connectEvents({
+    // Show the warning only if the stream stays down; a quick reconnect is not worth a flash.
+    let downTimer = null;
+    // Events sent while the tab slept or the network was gone are lost, so read the state again.
+    const onReturn = () => document.visibilityState === "visible" && refetch();
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("online", refetch);
+    const disconnect = connectEvents({
+      open: () => {
+        clearTimeout(downTimer);
+        downTimer = null;
+        setLiveDown(false);
+      },
+      error: () => {
+        if (!downTimer) downTimer = setTimeout(() => setLiveDown(true), 5000);
+      },
+      // An ended session also closes the stream; this request brings up the sign-in page then.
+      closed: () => api.getMe().catch(() => {}),
       connected: refetch,
       "alert:incoming": refetch,
       "wave:dispatched": refetch,
@@ -440,7 +462,37 @@ export function AppProvider({ children }) {
       "loan:updated": refetch,
       "loan:reminder": refetch,
     });
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(downTimer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("online", refetch);
+      disconnect();
+      setLiveDown(false);
+    };
   }, [isLive, unitId, clusterId, syncClusterData, user?.unit?.approvalStatus]);
+
+  // An expired session returns to the sign-in page; a withdrawn approval returns to the waiting screen.
+  useEffect(() => {
+    if (!isLive || !unitId) return;
+    const onExpired = () => {
+      setUser(null);
+      resetData();
+    };
+    const onApprovalChanged = async () => {
+      try {
+        setUser(toClientUser(await api.getMe()));
+      } catch {
+        /* the 401 handler covers a dead session */
+      }
+    };
+    window.addEventListener("nextbay:session-expired", onExpired);
+    window.addEventListener("nextbay:approval-changed", onApprovalChanged);
+    return () => {
+      window.removeEventListener("nextbay:session-expired", onExpired);
+      window.removeEventListener("nextbay:approval-changed", onApprovalChanged);
+    };
+  }, [isLive, unitId, resetData]);
 
   const enterLive = async (authPayload) => {
     const clientUser = toClientUser(authPayload);
@@ -528,6 +580,18 @@ export function AppProvider({ children }) {
     }
     setStock((prev) => [...newItems, ...prev]);
     return newItems;
+  };
+
+  const deleteStockItem = async (id) => {
+    if (isLive) await api.deleteStock(id);
+    setStock((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const addStockItem = async (rawText) => {
+    if (isLive) return saveScannedStock([{ rawText, shared: false }]);
+    return saveScannedStock([
+      { id: `stk-local-${Date.now()}`, rawText, cleanedName: rawText, partKey: { category: "General", code: "" }, unit: "pcs", shared: false, lastUpdated: "Just now", daysAgo: 0 },
+    ]);
   };
 
   const startLineDown = async ({ rawQuery, partKey, quantity, machine }) => {
@@ -772,6 +836,7 @@ export function AppProvider({ children }) {
         user,
         authMode,
         authBooting,
+        liveDown,
         login,
         signup,
         refreshApproval,
@@ -781,6 +846,8 @@ export function AppProvider({ children }) {
         stock,
         setStock,
         saveScannedStock,
+        addStockItem,
+        deleteStockItem,
         loans,
         returnLoan,
         settleLoan,

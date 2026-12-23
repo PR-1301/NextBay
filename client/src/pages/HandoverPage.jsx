@@ -114,12 +114,19 @@ export function HandoverPage() {
 
   const handleVerify = async (e) => {
     e.preventDefault();
+    // A second click while the first is in flight would use up another of the three attempts.
+    if (busy) return;
     setErrorMsg("");
-    const res = await verifyPickupCode(codeInput.trim());
-    if (!res.ok) {
-      setErrorMsg(res.error || fmt(f.incorrectDemo, { n: res.attempts }));
-    } else {
-      setCodeInput("");
+    setBusy(true);
+    try {
+      const res = await verifyPickupCode(codeInput.trim());
+      if (!res.ok) {
+        setErrorMsg(res.error || fmt(f.incorrectDemo, { n: res.attempts }));
+      } else {
+        setCodeInput("");
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -129,7 +136,7 @@ export function HandoverPage() {
   };
 
   const handleCancel = () => {
-    if (!window.confirm(f.confirmCancelHandover)) return;
+    if (!window.confirm(isHolder ? f.confirmCancelHandoverHolder : f.confirmCancelHandover)) return;
     run(cancelHandover);
   };
 
@@ -234,7 +241,8 @@ export function HandoverPage() {
               inputMode="numeric"
               maxLength={4}
               value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value)}
+              onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, ""))}
+              aria-label={t.handover.enterCode}
               placeholder={t.handover.enterCode}
               className="font-mono"
               style={{
@@ -249,7 +257,7 @@ export function HandoverPage() {
                 textAlign: "center",
               }}
             />
-            <button type="submit" className="btn-primary">
+            <button type="submit" disabled={busy || codeInput.length !== 4} className="btn-primary">
               <ShieldCheck size={17} />
               <span>{t.handover.confirmHandover}</span>
             </button>
