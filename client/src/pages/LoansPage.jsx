@@ -1,13 +1,16 @@
 import { CountUp } from "../components/CountUp";
-import { useState } from "react";
-import { AlertTriangle, Award, Banknote, Check, ShieldCheck, X, HandCoins, Handshake } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Award, Banknote, Check, ShieldCheck, X, HandCoins, Handshake } from "lucide-react";
+import { DisputeBox } from "../components/DisputeBox";
 import { useApp } from "../context/useApp";
+import { formatINR } from "../lib/format";
 
 export function LoansPage() {
-  const { user, loans, returnLoan, settleLoan, disputeLoan, t } = useApp();
+  const { user, loans, returnLoan, settleLoan, disputeLoan, proposeSettlement, acceptSettlement, t } = useApp();
   const f = t.flow;
   const [tab, setTab] = useState("borrowed");
   const [payingLoan, setPayingLoan] = useState(null);
+  const [paid, setPaid] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -25,25 +28,34 @@ export function LoansPage() {
     setBusy(true);
     try {
       await action();
+      return true;
     } catch (err) {
       setError(err?.message || f.genericError);
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
+  // Escape closes the payment dialog
+  useEffect(() => {
+    if (!payingLoan) return;
+    const onKey = (e) => e.key === "Escape" && setPayingLoan(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [payingLoan]);
+
   const handleMarkReturned = (id) => run(() => returnLoan(id));
+
+  // A price left to be agreed at pickup is typed in once it is paid.
+  const priceOf = (loan) => loan.agreedPrice || Number(paid) || 0;
 
   const handleConfirmPayment = () => {
     if (!payingLoan) return;
     const target = payingLoan;
     setPayingLoan(null);
-    run(() => settleLoan(target.id, { amountPaid: (target.agreedPrice || 0) + (target.lendingFee || 0) }));
-  };
-
-  const handleDispute = (id) => {
-    const reason = window.prompt(f.disputePrompt)?.trim();
-    if (reason) run(() => disputeLoan(id, reason));
+    setPaid("");
+    run(() => settleLoan(target.id, { amountPaid: priceOf(target) + (target.lendingFee || 0) }));
   };
 
   return (
@@ -151,7 +163,7 @@ export function LoansPage() {
                 </div>
               </div>
               <span style={{ fontSize: "0.75rem", fontWeight: 700, color: statusColor(loan.status) }}>
-                {loan.status}
+                {f.loanStatus[loan.status] || loan.status}
               </span>
             </div>
 
@@ -159,13 +171,13 @@ export function LoansPage() {
               {loan.status === "Settled"
                 ? `${t.loans.settledIssued} ${loan.dateIssued}`
                 : loan.daysLeft < 0
-                  ? `${Math.abs(loan.daysLeft)} ${t.loans.overdueSuffix}`
-                  : `${loan.daysLeft} ${t.loans.daysLeftSuffix}`}
+                  ? `${Math.abs(loan.daysLeft)} ${loan.type === "sell" ? f.daysOverduePay : t.loans.overdueSuffix}`
+                  : `${loan.daysLeft} ${loan.type === "sell" ? f.daysToPay : t.loans.daysLeftSuffix}`}
             </div>
-
-            {loan.disputeReason && loan.status !== "Settled" && (
-              <div style={{ fontSize: "0.8rem", color: "#f59e0b" }}>
-                {f.disputed}: {loan.disputeReason}
+            {(loan.type === "sell" || loan.agreedPrice > 0) && (
+              <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
+                {loan.type === "sell" ? t.loans.agreedPrice : t.up.priceIfKept}:{" "}
+                <b style={{ color: "var(--c-strong)" }}>{loan.agreedPrice > 0 ? formatINR(loan.agreedPrice) : t.up.priceLater}</b>
               </div>
             )}
 
@@ -201,17 +213,17 @@ export function LoansPage() {
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleDispute(loan.id)}
-                  className="btn-secondary"
-                  style={{ padding: "8px 12px", fontSize: "0.8rem" }}
-                >
-                  <AlertTriangle size={14} color="#f59e0b" />
-                  <span>{t.loans.dispute}</span>
-                </button>
               </div>
+            )}
+
+            {(loan.status !== "Settled" || loan.dispute) && (
+              <DisputeBox
+                loan={loan}
+                busy={busy}
+                onRaise={(reason) => run(() => disputeLoan(loan.id, reason))}
+                onPropose={(text) => run(() => proposeSettlement(loan.id, text))}
+                onAccept={() => run(() => acceptSettlement(loan.id))}
+              />
             )}
           </div>
         ))}
@@ -231,7 +243,7 @@ export function LoansPage() {
             padding: "16px",
           }}
         >
-          <div className="glass-panel modal-pop" style={{ width: "100%", maxWidth: "420px", borderRadius: "22px", padding: "24px" }}>
+          <div className="glass-panel modal-pop" role="dialog" aria-modal="true" aria-label={f.paymentReceived} style={{ width: "100%", maxWidth: "420px", borderRadius: "22px", padding: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
               <h3 className="font-display" style={{ fontSize: "1.2rem", color: "var(--c-strong)" }}>
                 {f.paymentReceived}
@@ -239,6 +251,8 @@ export function LoansPage() {
               <button
                 type="button"
                 onClick={() => setPayingLoan(null)}
+                aria-label={f.closeDialog}
+                autoFocus
                 className="btn-secondary"
                 style={{ width: "32px", height: "32px", padding: 0, borderRadius: "9999px" }}
               >
@@ -249,7 +263,19 @@ export function LoansPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "0.9rem", marginBottom: "18px" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--text-secondary)" }}>{t.loans.agreedPrice}</span>
-                <span className="font-mono">₹{payingLoan.agreedPrice}</span>
+                {payingLoan.agreedPrice > 0 ? (
+                  <span className="font-mono">₹{payingLoan.agreedPrice}</span>
+                ) : (
+                  <input
+                    type="number"
+                    min={0}
+                    value={paid}
+                    onChange={(e) => setPaid(e.target.value)}
+                    aria-label={t.loans.agreedPrice}
+                    placeholder="₹"
+                    style={{ width: "120px", padding: "8px 10px", borderRadius: "10px", border: "1px solid rgba(var(--c-tint), 0.18)", background: "var(--c-field)", color: "var(--c-strong)" }}
+                  />
+                )}
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--text-secondary)" }}>{t.loans.lendingFee}</span>
@@ -267,12 +293,12 @@ export function LoansPage() {
               >
                 <span>{t.loans.totalPayable}</span>
                 <span className="font-mono" style={{ color: "var(--c-accent-text)" }}>
-                  ₹{payingLoan.agreedPrice + payingLoan.lendingFee}
+                  ₹{priceOf(payingLoan) + payingLoan.lendingFee}
                 </span>
               </div>
             </div>
 
-            <button type="button" onClick={handleConfirmPayment} className="btn-primary" style={{ width: "100%" }}>
+            <button type="button" disabled={payingLoan.type === "sell" && priceOf(payingLoan) <= 0} onClick={handleConfirmPayment} className="btn-primary" style={{ width: "100%" }}>
               <Banknote size={17} />
               <span>{f.confirmPaymentReceived}</span>
             </button>

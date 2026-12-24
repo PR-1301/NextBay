@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { env } from "../config/env.js";
+import { APPROVAL_SCHEMA_SQL } from "./approvalSchema.js";
+import { applyUpgradeSchema } from "./upgradeSchema.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { Client } = pg;
@@ -13,11 +15,11 @@ const SEED_UNITS = [
     company_name: "Bharat Gears",
     name: "Bharat Gears — Unit B",
     unit_type: "factory",
-    cluster_id: "midc-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.1102,
     lng: 78.9939,
-    address: "Plot E-14, MIDC Hingna, Nagpur",
-    phone: "+91 98230 44120",
+    address: "Plot E-14, Industrial Estate, Phase 1",
+    phone: "+91 00000 00001",
     trust_score: 92,
     credits: 420,
     hourly_downtime_cost: 18000,
@@ -31,11 +33,11 @@ const SEED_UNITS = [
     company_name: "Shree Ganesh Bearings & Spares",
     name: "Shree Ganesh Bearings & Spares",
     unit_type: "dealer",
-    cluster_id: "midc-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.1088,
     lng: 79.0042,
-    address: "Shop 8, Hingna MIDC T-Point, Nagpur",
-    phone: "+91 98221 77810",
+    address: "Shop 8, Industrial Estate Main Gate",
+    phone: "+91 00000 00002",
     trust_score: 96,
     credits: 680,
     hourly_downtime_cost: 0,
@@ -46,19 +48,19 @@ const SEED_UNITS = [
   },
   {
     id: "unit-hingna-2",
-    company_name: "Vidarbha Precision",
-    name: "Vidarbha Precision — Unit D",
+    company_name: "Apex Precision",
+    name: "Apex Precision — Unit D",
     unit_type: "factory",
-    cluster_id: "midc-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.1147,
     lng: 78.9814,
-    address: "Plot C-22, Electronic Zone, MIDC Hingna, Nagpur",
-    phone: "+91 98231 11902",
+    address: "Plot C-22, Electronic Zone, Industrial Estate",
+    phone: "+91 00000 00003",
     trust_score: 90,
     credits: 340,
     hourly_downtime_cost: 15000,
     machines: ["VMC Milling #2", "Surface Grinder 1"],
-    contactPerson: "Nitin Gadkari",
+    contactPerson: "Nikhil Rane",
     userId: "usr-hingna-2",
     isDemo: false,
   },
@@ -67,11 +69,11 @@ const SEED_UNITS = [
     company_name: "Mahalaxmi Industrial Mart & Repair",
     name: "Mahalaxmi Industrial Mart & Repair",
     unit_type: "repair_shop",
-    cluster_id: "midc-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.1218,
     lng: 78.9912,
-    address: "Gate 4, Wadi-Hingna Road, Nagpur",
-    phone: "+91 97650 88214",
+    address: "Gate 4, Estate Link Road",
+    phone: "+91 00000 00004",
     trust_score: 88,
     credits: 290,
     hourly_downtime_cost: 0,
@@ -82,14 +84,14 @@ const SEED_UNITS = [
   },
   {
     id: "unit-mihan-1",
-    company_name: "Orange City Aero & Machining",
-    name: "Orange City Aero & Machining — SEZ",
+    company_name: "Skyline Aero & Machining",
+    name: "Skyline Aero & Machining — Export Zone",
     unit_type: "factory",
-    cluster_id: "mihan-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.0642,
     lng: 79.0348,
-    address: "Plot S-18, Sector E, MIHAN SEZ, Nagpur",
-    phone: "+91 98234 55101",
+    address: "Plot S-18, Sector E, Export Zone",
+    phone: "+91 00000 00005",
     trust_score: 94,
     credits: 510,
     hourly_downtime_cost: 22000,
@@ -100,14 +102,14 @@ const SEED_UNITS = [
   },
   {
     id: "unit-mihan-dealer",
-    company_name: "Deccan MRO & Spares Hub",
-    name: "Deccan MRO & Spares Hub",
+    company_name: "Central MRO & Spares Hub",
+    name: "Central MRO & Spares Hub",
     unit_type: "dealer",
-    cluster_id: "mihan-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.0812,
     lng: 79.0518,
-    address: "Unit 4, Cargo & Logistics Park, MIHAN, Nagpur",
-    phone: "+91 98229 33410",
+    address: "Unit 4, Cargo & Logistics Park",
+    phone: "+91 00000 00006",
     trust_score: 95,
     credits: 610,
     hourly_downtime_cost: 0,
@@ -118,14 +120,14 @@ const SEED_UNITS = [
   },
   {
     id: "unit-hingna-dealer-2",
-    company_name: "Nagpur Industrial Spares & Seals",
-    name: "Nagpur Industrial Spares & Seals",
+    company_name: "Prime Industrial Spares & Seals",
+    name: "Prime Industrial Spares & Seals",
     unit_type: "dealer",
-    cluster_id: "midc-nagpur",
+    cluster_id: "demo-estate",
     lat: 21.1165,
     lng: 78.9985,
-    address: "Shop 14, Hingna MIDC Main Road, Nagpur",
-    phone: "+91 98235 64210",
+    address: "Shop 14, Estate Main Road",
+    phone: "+91 00000 00007",
     trust_score: 93,
     credits: 540,
     hourly_downtime_cost: 0,
@@ -206,6 +208,8 @@ async function init() {
       DROP INDEX IF EXISTS idx_users_role;
     `);
 
+    await client.query(APPROVAL_SCHEMA_SQL);
+
     console.log("[db:init] Schema applied successfully.");
 
     for (const u of SEED_UNITS) {
@@ -214,6 +218,7 @@ async function init() {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
          ON CONFLICT (id) DO UPDATE SET
            company_name = EXCLUDED.company_name,
+           name = EXCLUDED.name,
            unit_type = EXCLUDED.unit_type,
            cluster_id = EXCLUDED.cluster_id,
            lat = EXCLUDED.lat,
@@ -458,6 +463,9 @@ async function init() {
         ]
       );
     }
+
+    // Runs last so the demo companies above are marked as demo data.
+    await applyUpgradeSchema((sql, params) => client.query(sql, params));
 
     console.log("[db:init] Demo units, users & stock seeded.");
   } finally {

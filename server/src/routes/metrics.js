@@ -1,6 +1,7 @@
 import express from "express";
 import { query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
+import { blurPosition, holderRef } from "../services/privacy.js";
 
 const router = express.Router();
 router.use(requireAuth);
@@ -9,8 +10,10 @@ router.use(requireAuth);
 router.get("/cluster", async (req, res, next) => {
   try {
     const clusterId = String(req.query.clusterId || "").trim();
-    const unitParams = clusterId ? [clusterId] : [];
-    const unitClusterWhere = clusterId ? `WHERE u.cluster_id = $1` : "";
+    // Only approved companies count, and demo companies are never mixed with real ones.
+    const unitParams = [req.auth.unitId, ...(clusterId ? [clusterId] : [])];
+    const scope = `u.sandbox_id IS NOT DISTINCT FROM (SELECT sandbox_id FROM units WHERE id = $1)${clusterId ? " AND u.cluster_id = $2" : ""}`;
+    const unitClusterWhere = `WHERE u.approval_status = 'approved' AND ${scope}`;
 
     const [
       unitStatsRes,
@@ -37,23 +40,28 @@ router.get("/cluster", async (req, res, next) => {
       query(
         `SELECT
            COUNT(*) FILTER (WHERE r.status IN ('open', 'matched', 'confirmed', 'handed_over'))::int AS pending_requests,
-           COUNT(*) FILTER (WHERE r.status = 'line_running')::int AS breakdowns_solved,
-           COUNT(*) FILTER (WHERE r.status IN ('confirmed', 'handed_over', 'line_running'))::int AS fulfilled_requests,
+           COUNT(*) FILTER (WHERE r.status = 'line_running' AND NOT f.failed)::int AS breakdowns_solved,
+           COUNT(*) FILTER (WHERE r.status IN ('confirmed', 'handed_over', 'line_running') AND NOT f.failed)::int AS fulfilled_requests,
            COUNT(*) FILTER (WHERE r.status <> 'cancelled')::int AS total_requests
          FROM requests r
          JOIN units u ON u.id = r.requester_unit_id
+         -- A part that did not fit, or was not needed, solved nothing.
+         CROSS JOIN LATERAL (
+           SELECT EXISTS (SELECT 1 FROM handovers h WHERE h.request_id = r.id AND h.part_fit IN ('no', 'other')) AS failed
+         ) f
          ${unitClusterWhere}`,
         unitParams
       ),
       query(
         `SELECT
-           COALESCE(ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY h.downtime_min))::int, 0) AS median_downtime_min,
-           COALESCE(SUM(h.cost_saved)::int, 0) AS total_cost_saved
+           ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY h.downtime_min))::int AS median_downtime_min,
+           SUM(h.cost_saved)::float AS total_cost_saved
          FROM handovers h
          JOIN requests r ON r.id = h.request_id
          JOIN units u ON u.id = r.requester_unit_id
          WHERE h.status = 'line_running' AND h.downtime_min IS NOT NULL
-         ${clusterId ? "AND u.cluster_id = $1" : ""}`,
+         AND h.part_fit IS DISTINCT FROM 'no' AND h.part_fit IS DISTINCT FROM 'other'
+         AND ${scope}`,
         unitParams
       ),
       query(
@@ -74,7 +82,7 @@ router.get("/cluster", async (req, res, next) => {
          JOIN units u ON u.id = r.requester_unit_id
          LEFT JOIN handovers h ON h.request_id = r.id
          LEFT JOIN units hu ON hu.id = h.winning_holder_id
-         ${unitClusterWhere}
+         ${unitClusterWhere} AND (r.requester_unit_id = $1 OR h.winning_holder_id = $1)
          ORDER BY COALESCE(r.resolved_at, r.confirmed_at, r.started_at) DESC
          LIMIT 12`,
         unitParams
@@ -92,8 +100,8 @@ router.get("/cluster", async (req, res, next) => {
     const rStats = requestStatsRes.rows[0];
     const hStats = handoverStatsRes.rows[0];
     const totalReqs = rStats.total_requests || 0;
-    const clusterFillRate =
-      totalReqs > 0 ? Math.round((rStats.fulfilled_requests / totalReqs) * 100) : 100;
+    // No requests yet means there is no rate, not a perfect one.
+    const clusterFillRate = totalReqs > 0 ? Math.round((rStats.fulfilled_requests / totalReqs) * 100) : null;
 
     return res.json({
       kpis: {
@@ -108,17 +116,18 @@ router.get("/cluster", async (req, res, next) => {
         clusterFillRate,
       },
       unitSummary: myUnitRes.rows[0] || null,
-      units: unitsListRes.rows.map((u) => ({
-        id: u.id,
-        companyName: u.company_name,
-        name: u.name,
-        unitType: u.unit_type,
-        clusterId: u.cluster_id,
-        lat: u.lat,
-        lng: u.lng,
-        address: u.address,
-        trustScore: u.trust_score,
-      })),
+      // Other companies are points on a map: what kind and roughly where, never who.
+      units: unitsListRes.rows.map((u) =>
+        u.id === req.auth.unitId
+          ? {
+              id: u.id, companyName: u.company_name, name: u.name, unitType: u.unit_type,
+              clusterId: u.cluster_id, lat: u.lat, lng: u.lng, address: u.address, trustScore: u.trust_score,
+            }
+          : {
+              id: holderRef(`map|${req.auth.unitId}`, u.id), companyName: null, name: null, unitType: u.unit_type,
+              clusterId: u.cluster_id, ...blurPosition(u.lat, u.lng, u.id), address: null, trustScore: null, approxLocation: true,
+            }
+      ),
       recentActivity: activityRes.rows.map((row) => ({
         id: row.id,
         partQuery: row.raw_query,

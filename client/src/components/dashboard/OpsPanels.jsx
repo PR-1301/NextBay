@@ -155,16 +155,16 @@ export function LoansPanel({ kpis }) {
           </span>
         </div>
       </div>
-      <div className="stack-bar" role="img" aria-label={byStatus.map((s) => `${s.st}: ${s.n}`).join(", ")}>
+      <div className="stack-bar" role="img" aria-label={byStatus.map((s) => `${t.flow.loanStatus[s.st]}: ${s.n}`).join(", ")}>
         {byStatus.map((s) =>
-          s.n ? <span key={s.st} style={{ flex: s.n / total, background: s.color }} title={`${s.st}: ${s.n}`} /> : null
+          s.n ? <span key={s.st} style={{ flex: s.n / total, background: s.color }} title={`${t.flow.loanStatus[s.st]}: ${s.n}`} /> : null
         )}
       </div>
       <ul className="stack-legend">
         {byStatus.map((s) => (
           <li key={s.st}>
             <span style={{ background: s.color }} />
-            {s.st} <b><CountUp value={s.n} /></b>
+            {t.flow.loanStatus[s.st]} <b><CountUp value={s.n} /></b>
           </li>
         ))}
       </ul>

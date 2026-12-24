@@ -1,8 +1,8 @@
 /**
  * CityEngine — imperative three.js scene for the Junction / NextBay city view.
  *
- * Geography: ward plates and boundaries are schematic areas of the Nagpur cluster
- * (DataMeet). Unit beacons sit at the coordinates stored in the app's data.
+ * Geography: ward plates and boundaries are schematic areas generated around the
+ * company's own location. Unit beacons sit at the coordinates stored in the app's data.
  * Streets, buildings, parks, traffic and the elevated corridor are generated
  * procedurally (seeded) inside those wards — they are illustrative massing,
  * not surveyed buildings.
@@ -350,7 +350,7 @@ export class CityEngine {
     const vLines = makeLines();
     this.grid = { uLines, vLines, uvToXY, theta };
 
-    // network unit wards → industrial character (MIDC)
+    // network unit wards → industrial character
     const industrialWards = new Set(["w29", "w30", "w33", "w34", "w35", "w36", "w37", "w38"]);
 
     // Active cells (inside a real ward)

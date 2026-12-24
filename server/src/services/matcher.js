@@ -1,9 +1,13 @@
+import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
+import { compareParts, findLink, identifyRequest, identifyStock, missingQuestion } from "./compatibility.js";
+import { HISTORY_SQL, rankSupplier } from "./dispatch.js";
 import { normalizePartDeterministic } from "./partNormalizer.js";
 
-function haversineKm(lat1, lng1, lat2, lng2) {
+/** Straight-line distance in km, or null when either location is unknown. */
+export function haversineKm(lat1, lng1, lat2, lng2) {
   if ([lat1, lng1, lat2, lng2].some((v) => v === null || v === undefined)) {
-    return 2.5; // fallback cluster distance when coordinates are unset
+    return null;
   }
   const toRad = (d) => (d * Math.PI) / 180;
   const R = 6371;
@@ -15,108 +19,82 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function compact(value) {
-  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function compareRow(want, row) {
+  const have = identifyStock(row);
+  return { have, result: compareParts(want.identity, have.identity, { wantText: want.text, haveText: have.text }) };
 }
 
-function baseCode(code, category) {
-  const c = compact(code);
-  if (category === "bearing") return c.replace(/(2rs1?|zz|2z|rs|z)$/, "");
-  return c;
-}
-
-/** Seal / shield type of a bearing, or "" when the text does not say. */
-function bearingVariant(...texts) {
-  const t = texts.map((x) => String(x || "").toLowerCase()).join(" ");
-  if (/(2rs|\brs\b|\d\s*rs\b|sealed|rubber)/.test(t)) return "sealed";
-  if (/(zz|2z|\bz\b|\dz\b|shield)/.test(t)) return "shielded";
-  if (/\bopen\b/.test(t)) return "open";
-  return "";
-}
-
+/** Does this stock row fit the needed part? { tier, tierLabel, reasons } or null. */
 export function classifyMatchTier(targetKey, candidate, rawQuery = "") {
-  const tCatRaw = String(targetKey.category || "").toLowerCase();
-  const tCat = tCatRaw === "general" ? "" : compact(tCatRaw);
-  const cCatRaw = String(candidate.category || "").toLowerCase();
-  const cCat = cCatRaw === "general" ? "" : compact(cCatRaw);
-
-  // A valve is never a belt, whatever their codes look like.
-  if (tCat && cCat && tCat !== cCat) return null;
-
-  const category = tCat || cCat;
-  const tCode = baseCode(targetKey.code, category);
-  const cCode = baseCode(candidate.part_code, category);
-
-  if (tCode && cCode) {
-    if (tCode !== cCode) return null;
-    if (category === "bearing") {
-      const tVar = bearingVariant(targetKey.variant, targetKey.code, rawQuery);
-      const cVar = bearingVariant(candidate.variant, candidate.part_code, candidate.cleaned_name);
-      if (tVar && cVar && tVar !== cVar) return { tier: 3, tierLabel: "Substitute" };
-    }
-    const tBrand = String(targetKey.brand || "").toLowerCase();
-    const cBrand = String(candidate.brand || "").toLowerCase();
-    if (!tBrand || tBrand === "generic" || cBrand === tBrand) return { tier: 1, tierLabel: "Exact" };
-    return { tier: 2, tierLabel: "Equivalent" };
-  }
-
-  // No usable code in the query: offer same-category stock as a substitute.
-  if (!tCode && tCat && tCat === cCat) return { tier: 3, tierLabel: "Substitute" };
-
-  // Uncategorised query: every meaningful word must appear in the listed part.
-  if (!tCode && !tCat) {
-    const words = String(rawQuery || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
-    const hay = `${candidate.cleaned_name || ""} ${candidate.raw_text || ""}`.toLowerCase();
-    if (words.length > 0 && words.every((w) => hay.includes(w))) return { tier: 3, tierLabel: "Substitute" };
-  }
-  return null;
+  const { result } = compareRow(identifyRequest(rawQuery, targetKey || {}), candidate);
+  return result.fits ? { tier: result.tier, tierLabel: result.tierLabel, reasons: result.reasons } : null;
 }
 
-export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey }) {
+const MAX_NEAR_MISSES = 4;
+
+/**
+ * @param radiusKm how far to look; escalation widens it
+ * @returns internal data with company names. Pass holders through publicHolders() before sending them out.
+ */
+export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey, radiusKm = env.matchRadiusKm }) {
   const norm = partKey || normalizePartDeterministic(rawQuery).partKey;
+  const want = identifyRequest(rawQuery, norm);
 
   const { rows: reqRows } = await query(`SELECT * FROM units WHERE id = $1`, [requesterUnitId]);
   const requesterUnit = reqRows[0] || null;
 
-  // 1. Check requester's own stock first
-  const { rows: ownRows } = await query(
-    `SELECT * FROM stock_items WHERE unit_id = $1`,
-    [requesterUnitId]
-  );
-  const ownStockMatch =
-    ownRows.find((row) => classifyMatchTier(norm, row, rawQuery) !== null) || null;
+  const [{ rows: ownRows }, { rows: candidateRows }, { rows: links }] = await Promise.all([
+    query(`SELECT * FROM stock_items WHERE unit_id = $1`, [requesterUnitId]),
+    // sandbox_id keeps demo companies and real companies apart, in both directions.
+    query(
+      `SELECT s.*, u.company_name, u.name AS unit_name, u.unit_type, u.lat, u.lng,
+              u.address, u.phone, u.trust_score, u.telegram_chat_id
+       FROM stock_items s
+       JOIN units u ON u.id = s.unit_id
+       WHERE s.unit_id <> $1 AND s.shared = TRUE AND u.approval_status = 'approved'
+         AND u.sandbox_id IS NOT DISTINCT FROM $2`,
+      [requesterUnitId, requesterUnit?.sandbox_id ?? null]
+    ),
+    query(`SELECT * FROM part_links`),
+  ]);
 
-  // 2. Query nearby shared stock from other units
-  const { rows: candidateRows } = await query(
-    `SELECT s.*, u.company_name, u.name AS unit_name, u.unit_type, u.lat, u.lng,
-            u.address, u.phone, u.trust_score, u.telegram_chat_id
-     FROM stock_items s
-     JOIN units u ON u.id = s.unit_id
-     WHERE s.unit_id <> $1 AND s.shared = TRUE`,
-    [requesterUnitId]
-  );
+  // The company's own shelf first, best fit first.
+  const own = ownRows
+    .map((row) => ({ row, result: compareRow(want, row).result }))
+    .filter((x) => x.result.fits)
+    .sort((a, b) => a.result.tier - b.result.tier)[0];
 
-  const ranked = [];
+  const fitting = [];
+  const nearMisses = new Map();
+  let farther = 0;
   for (const row of candidateRows) {
-    const match = classifyMatchTier(norm, row, rawQuery);
-    if (!match) continue;
+    const { have, result } = compareRow(want, row);
+    if (!result.fits && !result.related) continue;
+    const km = haversineKm(requesterUnit?.lat, requesterUnit?.lng, row.lat, row.lng);
+    if (km === null) continue;
+    if (km > radiusKm) {
+      if (result.fits) farther += 1;
+      continue;
+    }
+    if (!result.fits) {
+      // Shown as "looks right but is not". The part only, never who has it.
+      nearMisses.set(row.cleaned_name.toLowerCase(), {
+        partListed: row.cleaned_name,
+        reasons: result.reasons.filter((r) => r.effect === "reject"),
+      });
+      continue;
+    }
+    fitting.push({ row, km, result, link: findLink(links, want.identity, have.identity) });
+  }
 
-    const distanceKm = Number(
-      haversineKm(requesterUnit?.lat, requesterUnit?.lng, row.lat, row.lng).toFixed(2)
-    );
-    const etaMin = Math.max(5, Math.round(distanceKm * 3 + 4));
-    const ageDays = Math.max(
-      0,
-      Math.floor((Date.now() - new Date(row.updated_at).getTime()) / 86400000)
-    );
-    const freshnessScore = Math.max(0, 20 - ageDays);
-    const tierScore = match.tier === 1 ? 50 : match.tier === 2 ? 35 : 20;
-    const distanceScore = Math.max(0, 25 - distanceKm * 3);
-    const trustScore = Math.round((row.trust_score || 80) * 0.2);
+  const unitIds = [...new Set(fitting.map((f) => f.row.unit_id))];
+  const { rows: historyRows } = unitIds.length ? await query(HISTORY_SQL, [unitIds]) : { rows: [] };
+  const history = new Map(historyRows.map((h) => [h.unit_id, { alerts: h.alerts, yes: h.yes, withdrawn: h.withdrawn, replyMin: h.reply_min }]));
 
-    const score = Number((tierScore + distanceScore + trustScore + freshnessScore).toFixed(1));
-
-    ranked.push({
+  const ranked = fitting.map(({ row, km, result, link }) => {
+    const ageDays = Math.max(0, Math.floor((Date.now() - new Date(row.updated_at).getTime()) / 86400000));
+    const rank = rankSupplier({ km, tier: result.tier, ageDays, history: history.get(row.unit_id), confirmedSwaps: link?.confirmed_count || 0 });
+    return {
       stockId: row.id,
       unitId: row.unit_id,
       companyName: row.company_name,
@@ -130,30 +108,36 @@ export async function findMatchesForRequest({ requesterUnitId, rawQuery, partKey
       partCode: row.part_code,
       unitMeasure: row.unit_measure,
       updatedAt: row.updated_at,
-      tier: match.tier,
-      tierLabel: match.tierLabel,
-      distanceKm,
-      etaMin,
+      tier: result.tier,
+      tierLabel: result.tierLabel,
+      reasons: result.reasons,
+      link: link
+        ? { condition: link.condition, sourceTitle: link.source_title, sourceUrl: link.source_url, confirmed: link.confirmed_count, notFit: link.not_fit_count }
+        : null,
+      distanceKm: Number(km.toFixed(2)),
+      etaMin: rank.collectMin,
+      rank,
       trustScore: row.trust_score,
       hasTelegram: Boolean(row.telegram_chat_id),
-      score,
-    });
-  }
+    };
+  });
 
-  ranked.sort((a, b) => b.score - a.score);
+  ranked.sort((a, b) => a.rank.expectedMin - b.rank.expectedMin || a.tier - b.tier || a.distanceKm - b.distanceKm);
 
-  // One entry per unit (its best-scoring stock row), so a holder is listed and alerted once.
+  // One entry per company: its best listing, so a supplier is listed and alerted once.
   const seenUnits = new Set();
   const holders = ranked.filter((h) => !seenUnits.has(h.unitId) && seenUnits.add(h.unitId));
 
   return {
     normalizedPartKey: norm,
-    ownStockMatch: ownStockMatch
-      ? {
-          id: ownStockMatch.id,
-          cleanedName: ownStockMatch.cleaned_name,
-        }
+    understood: want.identity,
+    question: missingQuestion(want.identity),
+    ownStockMatch: own
+      ? { id: own.row.id, cleanedName: own.row.cleaned_name, tierLabel: own.result.tierLabel, reasons: own.result.reasons }
       : null,
     holders,
+    nearMisses: [...nearMisses.values()].slice(0, MAX_NEAR_MISSES),
+    farther,
+    radiusKm,
   };
 }

@@ -1,20 +1,31 @@
-import wardData from "../data/geo/nagpur-areas.json";
+import wardData from "../data/geo/areas.json";
 import { DEMO_UNITS } from "../data/mockData";
 
-/** Projection origin — centre of the Nagpur cluster map (Hingna MIDC and surroundings). */
-export const ORIGIN = { lat: 21.1, lng: 79.015 };
+/**
+ * The schematic area grid is generated once, in local metres, around (0, 0).
+ * GRID_ORIGIN is only the reference used to lay that grid out; it is not a real place.
+ */
+const GRID_ORIGIN = { lat: 21.1, lng: 79.015 };
+/** Where (0, 0) sits on the real map: the signed-in company's own location. */
+let origin = { ...GRID_ORIGIN };
+
+/** Centres the map on a company's location, so the same grid works anywhere in India. */
+export function setGeoOrigin(lat, lng) {
+  if (Number.isFinite(lat) && Number.isFinite(lng)) origin = { lat, lng };
+}
 /** World units per metre (1 unit = 10 m). */
 export const UNITS_PER_M = 0.1;
 
 const M_PER_DEG_LAT = 110574;
-const M_PER_DEG_LNG = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180);
 
-/** lng/lat → local planar coordinates (x east, y north) in world units. */
+function projectFrom(o, lng, lat) {
+  const mPerDegLng = 111320 * Math.cos((o.lat * Math.PI) / 180);
+  return [(lng - o.lng) * mPerDegLng * UNITS_PER_M, (lat - o.lat) * M_PER_DEG_LAT * UNITS_PER_M];
+}
+
+/** lng/lat → local planar coordinates (x east, y north) in world units, relative to the company. */
 export function project(lng, lat) {
-  return [
-    (lng - ORIGIN.lng) * M_PER_DEG_LNG * UNITS_PER_M,
-    (lat - ORIGIN.lat) * M_PER_DEG_LAT * UNITS_PER_M,
-  ];
+  return projectFrom(origin, lng, lat);
 }
 
 export function pointInRing(x, y, ring) {
@@ -58,7 +69,8 @@ export const ZONE_FALLBACK = ["#8A96AD", "#AEB7C8"];
 export const MATCH_COLORS = {
   Exact: "#51BD83",
   Equivalent: "#55B9EF",
-  "Possible substitute": "#A69AE8",
+  Substitute: "#A69AE8",
+  "Check first": "#f59e0b",
   closed: "#8A96AD",
   self: "#F28C28",
   dealer: "#23B8A4",
@@ -68,7 +80,7 @@ const zoneCounters = {};
 
 /** Schematic areas with projected rings, centroids and display colours. */
 export const WARDS = wardData.wards.map((w) => {
-  const projected = w.ring.map(([lng, lat]) => project(lng, lat));
+  const projected = w.ring.map(([lng, lat]) => projectFrom(GRID_ORIGIN, lng, lat));
   let centroid = ringCentroid(projected);
   if (!pointInRing(centroid[0], centroid[1], projected)) {
     const n = projected.length;
@@ -122,7 +134,8 @@ export const WORLD_BOUNDS = WARDS.reduce(
  * Live: registered units from the API, decorated with the open request's matched holders.
  * Offline demo: the sample units and sample holders.
  */
-export function buildNetworkUnits({ user, waveState, holders = [], networkUnits = [], live = false }) {
+export function buildNetworkUnits({ user, waveState, holders = [], networkUnits = [], live = false, typeNames = {} }) {
+  setGeoOrigin(user?.unit?.lat, user?.unit?.lng);
   const list = [];
   const seen = new Map();
   const push = (u) => {
@@ -130,7 +143,7 @@ export function buildNetworkUnits({ user, waveState, holders = [], networkUnits 
     const [x, y] = project(u.lng, u.lat);
     const ward = wardAt(x, y);
     if (!ward && u.kind !== "self") return; // outside this cluster's map
-    const key = live ? u.id : `${u.lat.toFixed(4)},${u.lng.toFixed(4)}`;
+    const key = u.mapKey || (live ? `${u.lat},${u.lng}` : `${u.lat.toFixed(4)},${u.lng.toFixed(4)}`);
     if (seen.has(key)) {
       const existing = seen.get(key);
       if (u.name !== existing.name) existing.aliases.push(u.name);
@@ -164,6 +177,7 @@ export function buildNetworkUnits({ user, waveState, holders = [], networkUnits 
       role: h.role,
       lat: h.lat,
       lng: h.lng,
+      mapKey: h.mapKey,
       address: h.address,
       holder: h,
       waveStatus: waveState?.statuses?.[h.id] || null,
@@ -174,11 +188,11 @@ export function buildNetworkUnits({ user, waveState, holders = [], networkUnits 
   const others = live ? networkUnits : Object.values(DEMO_UNITS);
   others.forEach((u) => {
     if (self && u.id === self.id) return;
-    if (live && seen.has(u.id)) return;
     const role = (u.role || u.unitType) === "dealer" ? "dealer" : "factory";
     push({
       id: u.id,
-      name: u.name || u.companyName,
+      // Other companies are not named on the map.
+      name: u.name || u.companyName || typeNames[u.unitType] || role,
       kind: role,
       role,
       lat: u.lat,

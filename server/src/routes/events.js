@@ -1,6 +1,6 @@
 import express from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { subscribeUnitEvents } from "../services/eventBus.js";
+import { onStreamClose, subscribeUnitEvents } from "../services/eventBus.js";
 
 const router = express.Router();
 
@@ -19,6 +19,9 @@ router.get("/", requireAuth, (req, res) => {
     res.write(`event: ${payload.event}\ndata: ${JSON.stringify(payload.data)}\n\n`);
   });
 
+  // The access check runs when the stream opens, so losing access has to end it.
+  const offClose = onStreamClose(unitId, () => res.end());
+
   const keepAlive = setInterval(() => {
     res.write(": ping\n\n");
   }, 25000);
@@ -26,6 +29,7 @@ router.get("/", requireAuth, (req, res) => {
   req.on("close", () => {
     clearInterval(keepAlive);
     unsubscribe();
+    offClose();
   });
 });
 

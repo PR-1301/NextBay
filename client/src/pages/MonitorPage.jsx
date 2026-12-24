@@ -44,6 +44,7 @@ export function MonitorPage() {
   const { activity, kpis } = useClusterData();
   const d = t.dash;
   const m = d.monitor;
+  const r = t.up.monitor;
   const [sel, setSel] = useState(null);
   const elapsed = useElapsed(activeHandover?.status === "line_running" ? null : activeRequest?.startedAt);
 
@@ -75,14 +76,14 @@ export function MonitorPage() {
               <span className="status-dot is-on" /> {m.live}
             </span>
             <LiveClock className="live-clock--xl" />
-            <span className="mono mon-clock__tz">IST · {m.ok}</span>
+            <span className="mono mon-clock__tz">{activeRequest ? `IST · ${t.lineDown.button}` : "IST"}</span>
           </div>
         </header>
 
         <div className="mon-kpis">
           <Kpi label={m.unitsOnMap} value={kpis.unitsOnMap} color="#55B9EF" />
           <Kpi label={m.wardsCovered} value={kpis.wardsCovered} color="#A69AE8" />
-          <Kpi label={m.openHolders} value={kpis.openHolders} suffix={`/${kpis.totalHolders}`} color="#51BD83" />
+          <Kpi label={r.matched} value={kpis.totalHolders} color="#51BD83" />
           <Kpi label={m.pending} value={kpis.pendingRequests} color="#F28C28" />
           <Kpi label={d.stats.solved} value={kpis.breakdownsSolved} color="#23B8A4" />
           <Kpi label={d.stats.fill} value={kpis.breakdownsSolved > 0 ? kpis.clusterFillRate : null} suffix="%" color="#2864C5" />
@@ -94,7 +95,7 @@ export function MonitorPage() {
               <h2>
                 <MapIcon size={15} /> {m.map}
               </h2>
-              <span className="mono small">Nagpur · {d.hero.network}</span>
+              <span className="mono small">{d.hero.network}</span>
             </header>
             <WardMap2D
               units={city.units}
@@ -119,7 +120,7 @@ export function MonitorPage() {
                 <div className="mon-wave__req">
                   <span className="mono">{activeRequest.rawQuery}</span>
                   <span>
-                    × {activeRequest.quantity} · {activeRequest.machine}
+                    {[`× ${activeRequest.quantity}`, activeRequest.machine].filter(Boolean).join(" · ")}
                   </span>
                 </div>
                 {elapsed && (
@@ -141,7 +142,7 @@ export function MonitorPage() {
                     <span className="mon-holders__name">
                       {h.unitName}
                       <small>
-                        {h.distanceKm} km · {h.travelMin} min · {h.matchType}
+                        {h.distanceKm} km · {h.travelMin} min · {t.up.tiers[h.matchType] || h.matchType}
                       </small>
                     </span>
                     <span className={`wave-pill wave-pill--${st}`}>{m.status[st] || st}</span>
@@ -156,33 +157,39 @@ export function MonitorPage() {
           <section className="mon-panel">
             <header className="mon-panel__head">
               <h2>
-                <Gauge size={15} /> {m.holders}
+                <Gauge size={15} /> {r.ranking}
               </h2>
             </header>
-            <p className="mon-muted small">{m.holdersSub}</p>
-            <div className="score-chart">
-              {holders.map((h) => (
-                <div key={h.id} className="score-chart__row">
-                  <span className="score-chart__name">{h.unitName.split("—")[0].trim()}</span>
-                  <div className="score-chart__bars">
-                    {[
-                      ["a", h.a_i, "#55B9EF"],
-                      ["m", h.m_i, "#F28C28"],
-                      ["r", h.r_i, "#51BD83"],
-                    ].map(([k, v, c]) => (
-                      <span key={k} className="score-chart__bar" style={{ "--w": `${v * 100}%`, "--c": c }} title={`${k}: ${v}`} />
+            <p className="mon-muted small">{holders.length ? r.rankingSub : r.none}</p>
+            {holders.length > 0 && (
+              <div className="rank-table">
+                <table>
+                  <thead>
+                    <tr>
+                      {Object.entries(r.cols).map(([k, label]) => (
+                        <th key={k} scope="col">
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {holders.map((h) => (
+                      <tr key={h.id}>
+                        <th scope="row">{h.unitName}</th>
+                        <td>{h.rank ? `${h.rank.replyMin} min` : "—"}</td>
+                        <td>{h.rank ? `${h.rank.collectMin} min` : "—"}</td>
+                        <td>{h.rank ? `${Math.round(h.rank.chanceYes * 100)}%` : "—"}</td>
+                        <td>{t.up.tiers[h.matchType] || h.matchType}</td>
+                        <td>
+                          <b>{h.rank ? `${h.rank.expectedMin} min` : "—"}</b>
+                        </td>
+                      </tr>
                     ))}
-                  </div>
-                  <span className="score-chart__val mono">{h.score.toFixed(3)}</span>
-                </div>
-              ))}
-              <div className="score-chart__legend">
-                <span style={{ "--c": "#55B9EF" }}>{m.scoreA}</span>
-                <span style={{ "--c": "#F28C28" }}>{m.scoreM}</span>
-                <span style={{ "--c": "#51BD83" }}>{m.scoreR}</span>
-                <span className="mono">{m.score}</span>
+                  </tbody>
+                </table>
               </div>
-            </div>
+            )}
           </section>
 
           <section className="mon-panel">
@@ -214,7 +221,7 @@ export function MonitorPage() {
             <div className="hbar-chart">
               {loanGroups.map((g, i) => (
                 <div key={g.st} className="hbar-chart__row">
-                  <span className="hbar-chart__label">{g.st}</span>
+                  <span className="hbar-chart__label">{t.flow.loanStatus[g.st]}</span>
                   <span className="hbar-chart__track">
                     <span className="hbar-chart__fill" style={{ "--w": `${(g.value / loanMax) * 100}%`, "--c": g.color, animationDelay: `${i * 90}ms` }} />
                   </span>

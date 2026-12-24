@@ -59,9 +59,9 @@ export function AuthShell({ steps, stepIndex, title, subtitle, wide = false, chi
         <section className={`sx-auth__card ${wide ? "is-wide" : ""}`}>
           <ol className="sx-stepper" aria-label="Progress">
             {steps.map((label, i) => (
-              <li key={label} className={i < stepIndex ? "is-done" : i === stepIndex ? "is-on" : ""} aria-current={i === stepIndex ? "step" : undefined}>
+              <li key={label} className={i < stepIndex ? "is-done" : i === stepIndex ? "is-on" : ""} aria-current={i === stepIndex ? "step" : undefined} aria-label={label}>
                 <span>{i < stepIndex ? <Check size={13} /> : i + 1}</span>
-                {label}
+                <b className="sx-stepper__label">{label}</b>
               </li>
             ))}
           </ol>

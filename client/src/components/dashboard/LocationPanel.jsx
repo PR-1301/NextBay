@@ -2,6 +2,7 @@ import { ArrowUpRight, Clock, MapPin, Navigation, Package, Phone, X } from "luci
 import { useApp } from "../../context/useApp";
 import { fmt, formatINR } from "../../lib/format";
 import { MATCH_COLORS, WARDS } from "../../lib/geo";
+import { replyText } from "../../lib/parts";
 import { useCity } from "../city/cityContext";
 
 function kindLabel(u, d) {
@@ -18,14 +19,14 @@ function termsText(h, d, pending) {
     : fmt(d.panel.sell, { price: formatINR(h.defaultTerms.price) });
 }
 
-function HolderFacts({ h, d, status, pending }) {
+function HolderFacts({ h, d, u, status, pending }) {
   const terms = termsText(h, d, pending);
   return (
     <dl className="facts">
       <div>
         <dt>{d.panel.listed}</dt>
         <dd>
-          {h.partListed} <span className="chip" style={{ "--c": MATCH_COLORS[h.matchType] }}>{h.matchType}</span>
+          {h.partListed} <span className="chip" style={{ "--c": MATCH_COLORS[h.matchType] }}>{u.tiers[h.matchType] || h.matchType}</span>
         </dd>
       </div>
       <div>
@@ -35,8 +36,7 @@ function HolderFacts({ h, d, status, pending }) {
       <div>
         <dt>{d.panel.reply}</dt>
         <dd>
-          <span className={`status-dot ${h.isOpen ? "is-on" : "is-off"}`} />
-          {h.replyBadge}
+          {replyText(h, u)}
         </dd>
       </div>
       <div>
@@ -85,7 +85,7 @@ export function LocationPanel() {
           )}
           <p className="location-panel__addr">
             <MapPin size={14} />
-            {u.address}
+            {u.address || t.up.approxMap}
             {u.ward && (
               <button type="button" className="link-btn" onClick={() => setSelection({ type: "ward", id: u.ward.id })}>
                 {d.ward} {u.ward.num} · {d.zone} {u.ward.zone}
@@ -98,7 +98,7 @@ export function LocationPanel() {
               {fmt(d.panel.distance, { km: h.distanceKm, min: h.travelMin })}
             </p>
           )}
-          {h && <HolderFacts h={h} d={d} status={u.waveStatus} pending={t.flow.termsPending} />}
+          {h && <HolderFacts h={h} d={d} u={t.up} status={u.waveStatus} pending={t.flow.termsPending} />}
           <div className="location-panel__actions">
             <button type="button" className="btn-pill btn-pill--ghost" onClick={() => setSelection({ type: "unit", id: u.id })}>
               <Navigation size={14} /> {d.panel.fly}
@@ -181,7 +181,7 @@ export function LocationPanel() {
                   <span className="holder__name">{h.unitName}</span>
                   <span className="holder__part mono">{h.partListed}</span>
                   <span className="holder__why">
-                    <i className="holder__match">{h.matchType}</i>
+                    <i className="holder__match">{t.up.tiers[h.matchType] || h.matchType}</i>
                     {d.panel.why[h.matchType] || ""}
                   </span>
                 </span>
@@ -194,16 +194,13 @@ export function LocationPanel() {
                 </span>
               </button>
               <div className="holder__facts">
-                <span className={`holder__avail ${h.isOpen ? "is-open" : ""}`}>
-                  <span className={`status-dot ${h.isOpen ? "is-on" : "is-off"}`} />
-                  {h.isOpen ? d.panel.openNow : d.panel.closedNow}
-                </span>
+                {h.trustBand && <span>{t.up.trust[h.trustBand]}</span>}
                 <span>{terms}</span>
                 <span>
                   {status ? (
                     <span className={`wave-pill wave-pill--${status}`}>{d.monitor.status[status] || status}</span>
                   ) : (
-                    h.replyBadge
+                    replyText(h, t.up)
                   )}
                 </span>
               </div>

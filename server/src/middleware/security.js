@@ -7,6 +7,9 @@ export function securityHeaders(_req, res, next) {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
   res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  if (process.env.NODE_ENV === "production") {
+    res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  }
   next();
 }
 
@@ -33,7 +36,7 @@ export function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 30 } = {}) 
     const recent = (hits.get(key) || []).filter((ts) => ts > cutoff);
 
     if (recent.length >= max) {
-      return res.status(429).json({ error: "Too many authentication attempts. Please try again later." });
+      return res.status(429).json({ error: "Too many attempts. Please try again later." });
     }
 
     recent.push(now);

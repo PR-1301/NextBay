@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -6,6 +6,7 @@ import {
   Bell,
   ExternalLink,
   Handshake,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   MessageCircle,
@@ -15,6 +16,7 @@ import {
   PanelLeftOpen,
   Radio,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Sun,
 } from "lucide-react";
@@ -23,6 +25,9 @@ import { useSiteTheme } from "../site/useSiteTheme";
 import { useReveal } from "../hooks/useReveal";
 import { LangSelect } from "./LangSelect";
 import { BrandLogo } from "./BrandLogo";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
+import { ConnectionBanner } from "./ConnectionBanner";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { SectionLoader } from "./SectionLoader";
 import { CityProvider } from "./city/CityProvider";
 import { useClusterData } from "./dashboard/useClusterData";
@@ -93,7 +98,7 @@ function NotificationsMenu() {
 }
 
 function TelegramConnectMenu() {
-  const { user, authMode, telegramInfo, refreshTelegramLink, t } = useApp();
+  const { user, authMode, telegramInfo, refreshTelegramLink, setTelegramLanguage, t } = useApp();
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const ref = useDismiss(open, setOpen);
@@ -119,9 +124,9 @@ function TelegramConnectMenu() {
       <button
         type="button"
         className="nav-icon-btn"
-        aria-label="Connect Telegram Bot"
+        aria-label={t.flow.tgConnectBot}
         aria-expanded={open}
-        title={connected ? "Telegram connected" : "Connect Telegram"}
+        title={connected ? t.flow.tgConnected : t.flow.tgConnect}
         onClick={handleOpen}
       >
         <MessageCircle size={17} color={connected ? "#51BD83" : undefined} />
@@ -130,16 +135,16 @@ function TelegramConnectMenu() {
       {open && (
         <div className="menu menu--wide" role="menu">
           <div className="menu__title">
-            Telegram Alerts {connected ? "· Connected" : "· Not linked"}
+            {t.flow.tgTitle} · {connected ? t.flow.tgLinked : t.flow.tgNotLinked}
           </div>
           {authMode !== "live" ? (
             <p className="menu__empty">
-              Sign in with the live server running to link <code>{user?.unit?.id}</code> with Telegram.
+              {t.flow.tgNeedServer} <code>{user?.unit?.id}</code>
             </p>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "4px 2px" }}>
               <p style={{ margin: 0, fontSize: "0.8rem", opacity: 0.85, lineHeight: 1.4 }}>
-                Receive urgent Line Down wave alerts, 4-digit pickup codes, and loan reminders in Telegram.
+                {t.flow.tgAbout}
               </p>
               {telegramInfo?.deepLink ? (
                 <a
@@ -150,11 +155,13 @@ function TelegramConnectMenu() {
                   style={{ justifyContent: "center", textDecoration: "none" }}
                 >
                   <ExternalLink size={14} />
-                  <span>{connected ? `Open @${telegramInfo.botUsername}` : "Connect Telegram Bot"}</span>
+                  <span>{connected ? t.flow.tgOpen.replace("{bot}", telegramInfo.botUsername) : t.flow.tgConnectBot}</span>
                 </a>
               ) : (
                 <div style={{ fontSize: "0.78rem", opacity: 0.85 }}>
-                  {telegramInfo?.linkCommand ? (
+                  {telegramInfo?.demo ? (
+                    t.up.demoTelegram
+                  ) : telegramInfo?.linkCommand ? (
                     <>
                       {t.flow.sendToBot} <code style={{ wordBreak: "break-all" }}>{telegramInfo.linkCommand}</code>
                     </>
@@ -166,6 +173,14 @@ function TelegramConnectMenu() {
               {(telegramInfo?.deepLink || telegramInfo?.linkCommand) && (
                 <small style={{ opacity: 0.7 }}>{t.flow.connectHint}</small>
               )}
+              <label className="tg-lang">
+                {t.up.telegramLanguage}
+                <select value={telegramInfo?.language || "en"} onChange={(e) => setTelegramLanguage(e.target.value).catch(() => {})}>
+                  <option value="en">English</option>
+                  <option value="hi">हिन्दी</option>
+                  <option value="mr">मराठी</option>
+                </select>
+              </label>
               <button
                 type="button"
                 className="menu__item"
@@ -173,7 +188,7 @@ function TelegramConnectMenu() {
                 disabled={checking}
               >
                 <RefreshCw size={14} className={checking ? "spin-precision" : ""} />
-                <span>{checking ? "Checking..." : "Refresh connection status"}</span>
+                <span>{checking ? t.flow.tgChecking : t.flow.tgRefresh}</span>
               </button>
             </div>
           )}
@@ -187,6 +202,8 @@ function ProfileMenu({ onSwitchRole }) {
   const { t, user, logout, authMode, telegramInfo, refreshTelegramLink } = useApp();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const closePassword = useCallback(() => setChangingPassword(false), []);
   const ref = useDismiss(open, setOpen);
   const d = t.dash;
   const isFactory = user.role === "factory";
@@ -234,6 +251,19 @@ function ProfileMenu({ onSwitchRole }) {
             </button>
           )}
           <LangSelect className="lang-select--menu" />
+          {authMode === "live" && !user.isDemo && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu__item"
+              onClick={() => {
+                setOpen(false);
+                setChangingPassword(true);
+              }}
+            >
+              <KeyRound size={15} /> {t.flow.changePassword}
+            </button>
+          )}
           {telegramInfo?.deepLink ? (
             <a
               role="menuitem"
@@ -248,7 +278,7 @@ function ProfileMenu({ onSwitchRole }) {
               style={{ textDecoration: "none" }}
             >
               <MessageCircle size={15} color={telegramInfo.connected ? "#51BD83" : undefined} />{" "}
-              {telegramInfo.connected ? "Telegram Connected" : "Connect Telegram"}
+              {telegramInfo.connected ? t.flow.tgConnected : t.flow.tgConnect}
             </a>
           ) : null}
           <button
@@ -265,6 +295,17 @@ function ProfileMenu({ onSwitchRole }) {
           <button
             type="button"
             role="menuitem"
+            className="menu__item"
+            onClick={() => {
+              setOpen(false);
+              navigate("/app/risk");
+            }}
+          >
+            <ShieldAlert size={15} /> {t.up.risk.nav}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             className="menu__item menu__item--danger"
             onClick={() => {
               logout();
@@ -275,6 +316,7 @@ function ProfileMenu({ onSwitchRole }) {
           </button>
         </div>
       )}
+      {changingPassword && <ChangePasswordDialog onClose={closePassword} />}
     </div>
   );
 }
@@ -355,7 +397,7 @@ function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
           type="button"
           className="sidebar__toggle"
           onClick={onToggle}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={collapsed ? t.flow.expandSidebar : t.flow.collapseSidebar}
           aria-expanded={!collapsed}
         >
           <ToggleIcon size={17} />
@@ -425,7 +467,7 @@ function Sidebar({ navItems, collapsed, onToggle, onSwitchRole }) {
   );
 }
 
-const SECTION_ORDER = ["overview", "notifications", "line-down", "requests", "stock", "handover", "loans", "monitor"];
+const SECTION_ORDER = ["overview", "notifications", "line-down", "requests", "stock", "handover", "loans", "risk", "monitor"];
 
 /**
  * Each section has its own resting spot on the city map. Changing section glides the
@@ -498,6 +540,7 @@ function ShellInner() {
     { to: "/app/stock", label: t.appNav.stock, icon: Package },
     { to: "/app/handover", label: t.appNav.handover, icon: ShieldCheck, dot: Boolean(activeHandover) },
     { to: "/app/loans", label: t.appNav.loans, icon: Handshake },
+    { to: "/app/risk", label: t.up.risk.nav, icon: ShieldAlert, desktopOnly: true },
     { to: "/app/monitor", label: d.nav.monitor, icon: Activity, desktopOnly: true },
   ];
 
@@ -572,15 +615,19 @@ function ShellInner() {
         </div>
       )}
 
+      <ConnectionBanner />
+
       {loadingSection && <SectionLoader pathname={location.pathname} />}
       <main id="main" key={location.pathname} className={`shell__main page-enter shell__main--${variant}`}>
-        {loadingSection ? null : variant === "console" ? (
-          <div className="console">
+        <ErrorBoundary>
+          {loadingSection ? null : variant === "console" ? (
+            <div className="console">
+              <Outlet />
+            </div>
+          ) : (
             <Outlet />
-          </div>
-        ) : (
-          <Outlet />
-        )}
+          )}
+        </ErrorBoundary>
       </main>
 
       <nav className="bottomnav" aria-label="Primary mobile" style={{ "--tabs": navItems.filter((i) => !i.desktopOnly).length }}>

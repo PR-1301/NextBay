@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  DEMO_DEALERS,
   DEMO_UNITS,
   INITIAL_INCOMING_ALERTS,
   INITIAL_LOANS,
   INITIAL_STOCK,
   MOCK_HOLDERS,
 } from "../data/mockData";
+import { approvalTranslations } from "../data/approvalTranslations";
 import { flowTranslations } from "../data/flowTranslations";
 import { translations } from "../data/translations";
-import { api, clearLegacyAuthTokens, connectEvents } from "../lib/api";
+import { upgradeTranslations } from "../data/upgradeTranslations";
+import { api, apiFor, clearLegacyAuthTokens, connectEvents } from "../lib/api";
 import { AppContext } from "./useApp";
 
 function formatRelTime(isoOrDate) {
@@ -56,32 +57,33 @@ function normalizeStockItem(s) {
 }
 
 function normalizeBackendHolder(h) {
-  const matchType = h.tierLabel === "Substitute" ? "Possible substitute" : h.tierLabel || "Equivalent";
   return {
     id: h.unitId,
     stockId: h.stockId,
     unitId: h.unitId,
+    // An alias such as "Dealer A" until this supplier says yes.
     unitName: h.unitName || h.companyName,
+    revealed: Boolean(h.revealed),
     role: h.unitType === "dealer" ? "dealer" : "factory",
     unitType: h.unitType,
     lat: h.lat,
     lng: h.lng,
+    mapKey: h.mapKey,
     address: h.address || "",
     phone: h.phone || "",
     distanceKm: h.distanceKm,
     travelMin: h.etaMin,
     handoverMin: 5,
-    matchType,
+    matchType: h.tierLabel,
+    reasons: h.reasons || [],
+    link: h.link || null,
+    rank: h.rank || null,
+    trustBand: h.trustBand || null,
     partListed: h.partListed,
     partCode: h.partCode,
     updatedLabel: h.updatedAt ? `Updated ${formatRelTime(h.updatedAt)}` : "Recently updated",
-    a_i: 1,
-    m_i: h.tier === 1 ? 1.0 : h.tier === 2 ? 0.85 : 0.5,
-    r_i: Number(((h.trustScore ?? 80) / 100).toFixed(2)),
-    replyBadge: h.hasTelegram ? "Telegram connected" : "App / phone alert",
     hasTelegram: Boolean(h.hasTelegram),
     isOpen: true,
-    score: Number(((h.score || 0) / 100).toFixed(3)),
     // Terms are only known once the holder replies.
     defaultTerms: null,
   };
@@ -93,7 +95,7 @@ function normalizeIncomingAlert(a) {
   if (status === "sent" || status === "seen") status = open ? "pending" : "expired";
   const terms = a.offered_terms;
   let offeredTerms = "";
-  if (terms?.type === "sell") offeredTerms = `₹${terms.price ?? 0}`;
+  if (terms?.type === "sell" && terms.price) offeredTerms = `₹${terms.price}`;
   else if (terms?.type === "lend") offeredTerms = `${terms.returnDays ?? 7}d`;
   if (status === "partial" && terms?.quantity) offeredTerms = `${terms.quantity} pcs`;
 
@@ -102,6 +104,11 @@ function normalizeIncomingAlert(a) {
     requestId: a.request_id,
     wave: a.wave_number || 1,
     status,
+    canChange: open && status === "no",
+    unlisted: a.kind === "ask",
+    yourPart: a.your_part || null,
+    yourTier: a.your_tier || null,
+    reasons: a.reasons || [],
     requesterUnit: a.requester_unit || a.requester_company || "Cluster Unit",
     distanceKm: a.distance_km ?? "—",
     neededPart: a.raw_query,
@@ -133,7 +140,7 @@ function normalizeLoan(l) {
     agreedPrice: l.agreedPrice ?? 0,
     lendingFee: l.lendingFee ?? 0,
     dateIssued: formatRelTime(l.dateIssued),
-    disputeReason: l.disputeReason || null,
+    dispute: l.dispute || null,
   };
 }
 
@@ -162,6 +169,8 @@ function normalizeHandover(h, myUnitId) {
     wrongAttempts: h.wrongAttempts ?? 0,
     downtimeMin: h.downtimeMin ?? null,
     costSaved: h.costSaved ?? null,
+    usualWaitMin: h.usualWaitMin ?? null,
+    partFit: h.partFit ?? null,
   };
 }
 
@@ -181,10 +190,13 @@ const EMPTY_WAVE = {
   statuses: {}, // holder unit id -> 'Sent' | 'Seen' | 'Yes' | 'No' | 'Partial'
   responses: [], // offers the requester can accept (Yes / Partial)
   winningHolder: null,
+  stage: "matching", // 'matching' | 'asking' | 'exhausted'
+  asked: 0,
+  askedUnlisted: 0,
 };
 
-function buildLiveWave(alerts, holders, waveExpiresAt) {
-  if (!alerts?.length) return EMPTY_WAVE;
+function buildLiveWave(alerts, holders, waveExpiresAt, stage) {
+  if (!alerts?.length) return { ...EMPTY_WAVE, stage: stage || "matching" };
   const statuses = {};
   const responses = [];
   alerts.forEach((a) => {
@@ -208,11 +220,13 @@ function buildLiveWave(alerts, holders, waveExpiresAt) {
     statuses,
     responses,
     winningHolder: responses[0] || null,
+    stage: stage || "asking",
+    asked: alerts.length,
+    askedUnlisted: alerts.filter((a) => a.kind === "ask").length,
   };
 }
 
-const EMPTY_STATS = { breakdownsSolved: 0, medianDowntimeMin: 0, clusterFillRate: 0 };
-const DEMO_STATS = { breakdownsSolved: 47, medianDowntimeMin: 18, clusterFillRate: 89 };
+const EMPTY_STATS = { breakdownsSolved: 0, medianDowntimeMin: null, clusterFillRate: null };
 
 export function AppProvider({ children }) {
   const [lang, setLang] = useState(() => {
@@ -252,7 +266,7 @@ export function AppProvider({ children }) {
 
   const toggleTheme = () => setTheme((v) => (v === "light" ? "dark" : "light"));
 
-  const t = useMemo(() => ({ ...translations[lang], flow: flowTranslations[lang] }), [lang]);
+  const t = useMemo(() => ({ ...translations[lang], flow: flowTranslations[lang], approval: approvalTranslations[lang], up: upgradeTranslations[lang] }), [lang]);
 
   const [user, setUser] = useState(null);
   // 'live' talks to the backend and nothing else. 'demo' is the offline sample app and never
@@ -319,10 +333,16 @@ export function AppProvider({ children }) {
       startedAt: new Date(res.request.started_at).getTime(),
       status: res.request.status,
       ownStockMatch: res.ownStockMatch,
+      understood: res.understood,
+      question: res.question,
+      nearMisses: res.nearMisses || [],
+      farther: res.farther || 0,
+      radiusKm: res.radiusKm,
+      usualWaitMin: res.request.usual_wait_min,
       holders,
     };
     setActiveRequest(req);
-    setWaveState(buildLiveWave(res.alerts, holders, res.waveExpiresAt));
+    setWaveState(buildLiveWave(res.alerts, holders, res.waveExpiresAt, res.searchStage));
     return req;
   }, []);
 
@@ -405,7 +425,9 @@ export function AppProvider({ children }) {
         const clientUser = toClientUser(me);
         setUser(clientUser);
         setAuthMode("live");
-        syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+        if (clientUser.unit.approvalStatus === "approved") {
+          syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+        }
       } catch {
         /* no active cookie session */
       } finally {
@@ -417,17 +439,41 @@ export function AppProvider({ children }) {
     };
   }, [syncClusterData]);
 
+  // True once live updates have been down for a few seconds.
+  const [liveDown, setLiveDown] = useState(false);
+
   // Real-time updates. Every event just re-reads the server state, and so does a reconnect.
   useEffect(() => {
-    if (!isLive || !unitId) return;
+    if (!isLive || !unitId || user?.unit?.approvalStatus === "pending" || user?.unit?.approvalStatus === "denied") return;
+    // One action can raise several events at once; wait a moment and read the state a single time.
+    let timer = null;
     const refetch = () => {
-      syncClusterData(unitId, clusterId);
+      clearTimeout(timer);
+      timer = setTimeout(() => syncClusterData(unitId, clusterId), 250);
     };
-    return connectEvents({
+    // Show the warning only if the stream stays down; a quick reconnect is not worth a flash.
+    let downTimer = null;
+    // Events sent while the tab slept or the network was gone are lost, so read the state again.
+    const onReturn = () => document.visibilityState === "visible" && refetch();
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("online", refetch);
+    const disconnect = connectEvents({
+      open: () => {
+        clearTimeout(downTimer);
+        downTimer = null;
+        setLiveDown(false);
+      },
+      error: () => {
+        if (!downTimer) downTimer = setTimeout(() => setLiveDown(true), 5000);
+      },
+      // An ended session also closes the stream; this request brings up the sign-in page then.
+      closed: () => api.getMe().catch(() => {}),
       connected: refetch,
+      "approval:changed": () => window.dispatchEvent(new CustomEvent("nextbay:approval-changed")),
       "alert:incoming": refetch,
       "wave:dispatched": refetch,
       "wave:updated": refetch,
+      "wave:exhausted": refetch,
       "handover:created": refetch,
       "handover:updated": refetch,
       "handover:verified": refetch,
@@ -437,14 +483,58 @@ export function AppProvider({ children }) {
       "loan:updated": refetch,
       "loan:reminder": refetch,
     });
-  }, [isLive, unitId, clusterId, syncClusterData]);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(downTimer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("online", refetch);
+      disconnect();
+      setLiveDown(false);
+    };
+  }, [isLive, unitId, clusterId, syncClusterData, user?.unit?.approvalStatus]);
+
+  // An expired session returns to the sign-in page; a withdrawn approval returns to the waiting screen.
+  useEffect(() => {
+    if (!isLive || !unitId) return;
+    const onExpired = () => {
+      setUser(null);
+      resetData();
+    };
+    const onApprovalChanged = async () => {
+      try {
+        setUser(toClientUser(await api.getMe()));
+      } catch {
+        /* the 401 handler covers a dead session */
+      }
+    };
+    window.addEventListener("nextbay:session-expired", onExpired);
+    window.addEventListener("nextbay:approval-changed", onApprovalChanged);
+    return () => {
+      window.removeEventListener("nextbay:session-expired", onExpired);
+      window.removeEventListener("nextbay:approval-changed", onApprovalChanged);
+    };
+  }, [isLive, unitId, resetData]);
 
   const enterLive = async (authPayload) => {
     const clientUser = toClientUser(authPayload);
     resetData();
     setUser(clientUser);
     setAuthMode("live");
-    await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+    // A company that is not approved yet cannot read cluster data.
+    if (clientUser.unit.approvalStatus === "approved") {
+      await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+    }
+    return clientUser;
+  };
+
+  /** Re-reads the account (approval status included). Opens the app once it is approved. */
+  const refreshApproval = async () => {
+    const me = await api.getMe();
+    const clientUser = toClientUser(me);
+    setUser(clientUser);
+    if (clientUser.unit.approvalStatus === "approved") {
+      await syncClusterData(clientUser.unit.id, clientUser.unit.clusterId);
+    }
     return clientUser;
   };
 
@@ -456,21 +546,18 @@ export function AppProvider({ children }) {
 
   const signup = async (payload) => enterLive(await api.signup(payload));
 
-  const loginAsDemo = async (role = "factory", unitIdArg = null) => {
-    const resolvedUnitId = unitIdArg || (role === "factory" ? "unit-b" : undefined);
+  const loginAsDemo = async (role = "factory") => {
     let res;
     try {
-      res = await api.demoLogin(resolvedUnitId ? { unitId: resolvedUnitId } : { unitType: role });
+      res = await api.demoLogin(role);
     } catch (err) {
       // Only an unreachable server drops into the offline demo; any other error is shown.
       if (!err.network) throw err;
-      const baseUnit =
-        (resolvedUnitId && DEMO_DEALERS.find((d) => d.id === resolvedUnitId)) || DEMO_UNITS[role];
+      const baseUnit = DEMO_UNITS[role];
       resetData();
       setStock(INITIAL_STOCK);
       setLoans(INITIAL_LOANS);
       setIncomingAlerts(INITIAL_INCOMING_ALERTS);
-      setClusterStats(DEMO_STATS);
       setAuthMode("demo");
       setUser({
         name: baseUnit.contactPerson,
@@ -487,8 +574,13 @@ export function AppProvider({ children }) {
   const switchRole = async () => {
     // Switching accounts is a demo convenience; a real account is never signed out by it.
     if (!user?.isDemo) return;
-    await loginAsDemo(user.role === "factory" ? "dealer" : "factory");
+    const other = user.role === "factory" ? "dealer" : "factory";
+    if (isLive) await enterLive(await api.demoSwitch(other));
+    else await loginAsDemo(other);
   };
+
+  /** Opens the full app as a company of a split-screen demo. */
+  const enterDemoCompany = async (token, key) => enterLive(await apiFor(token).demoSwitch(key));
 
   const logout = async () => {
     clearLegacyAuthTokens();
@@ -513,10 +605,22 @@ export function AppProvider({ children }) {
     return newItems;
   };
 
-  const startLineDown = async ({ rawQuery, partKey, quantity, machine }) => {
+  const deleteStockItem = async (id) => {
+    if (isLive) await api.deleteStock(id);
+    setStock((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const addStockItem = async (rawText) => {
+    if (isLive) return saveScannedStock([{ rawText, shared: false }]);
+    return saveScannedStock([
+      { id: `stk-local-${Date.now()}`, rawText, cleanedName: rawText, partKey: { category: "General", code: "" }, unit: "pcs", shared: false, lastUpdated: "Just now", daysAgo: 0 },
+    ]);
+  };
+
+  const startLineDown = async ({ rawQuery, partKey, quantity, machine, usualWaitMin = null }) => {
     if (isLive) {
       if (activeRequest?.id) await api.cancelRequest(activeRequest.id);
-      await api.createRequest({ rawQuery, partKey, quantity, machine });
+      await api.createRequest({ rawQuery, partKey, quantity, machine, usualWaitMin });
       return refreshRequest();
     }
 
@@ -543,15 +647,17 @@ export function AppProvider({ children }) {
     setWaveState(EMPTY_WAVE);
   };
 
-  const launchWaveAlerts = async (selectedIds) => {
+  /** Without ids NextBay picks who to ask next. */
+  const launchWaveAlerts = async (selectedIds = null) => {
     if (!activeRequest) return;
     if (isLive) {
-      await api.dispatchWave(activeRequest.id, { waveNumber: 1, holderIds: selectedIds });
+      await api.dispatchWave(activeRequest.id, selectedIds ? { holderIds: selectedIds } : {});
       await refreshRequest();
       return;
     }
-    const statuses = Object.fromEntries(selectedIds.map((id) => [id, "Sent"]));
-    setWaveState({ ...EMPTY_WAVE, active: true, expiresAt: Date.now() + 300000, statuses });
+    const ids = selectedIds || MOCK_HOLDERS.map((h) => h.id);
+    const statuses = Object.fromEntries(ids.map((id) => [id, "Sent"]));
+    setWaveState({ ...EMPTY_WAVE, active: true, stage: "asking", asked: ids.length, expiresAt: Date.now() + 300000, statuses });
   };
 
   const simulateHolderYes = (holderId) => {
@@ -649,18 +755,20 @@ export function AppProvider({ children }) {
     if (isLive) await sync();
   };
 
-  const markLineRunning = async (solvedWithNextBay = true) => {
+  const markLineRunning = async (solvedWithNextBay = true, partFit = null) => {
     if (!activeHandover) return;
     const current = activeHandover;
 
     if (isLive) {
-      const res = await api.completeHandover(current.id, solvedWithNextBay);
+      const res = await api.completeHandover(current.id, solvedWithNextBay, partFit);
       // Keep this handover selected so its downtime summary stays on screen.
       setSelectedHandoverId(current.id);
       patchLocalHandover(current.id, {
         status: "line_running",
         downtimeMin: res.downtimeMin,
         costSaved: res.costSaved,
+        partFit: res.handover?.partFit ?? partFit,
+        usualWaitMin: res.handover?.usualWaitMin ?? null,
       });
       await sync();
       return;
@@ -731,11 +839,34 @@ export function AppProvider({ children }) {
 
   const disputeLoan = async (loanId, reason) => {
     if (!isLive) {
-      setLoans((prev) => prev.map((l) => (l.id === loanId ? { ...l, disputeReason: reason } : l)));
+      const dispute = { status: "open", reason, raisedByMe: true, resolution: null, proposedByMe: false };
+      setLoans((prev) => prev.map((l) => (l.id === loanId ? { ...l, dispute } : l)));
       return;
     }
     await api.disputeLoan(loanId, reason);
     await sync();
+  };
+
+  const proposeSettlement = async (loanId, resolution) => {
+    if (!isLive) {
+      setLoans((prev) =>
+        prev.map((l) => (l.id === loanId ? { ...l, dispute: { ...l.dispute, status: "proposed", resolution, proposedByMe: true } } : l))
+      );
+      return;
+    }
+    await api.proposeSettlement(loanId, resolution);
+    await sync();
+  };
+
+  const acceptSettlement = async (loanId) => {
+    if (!isLive) return;
+    await api.acceptSettlement(loanId);
+    await sync();
+  };
+
+  const setTelegramLanguage = async (language) => {
+    await api.setAlertLanguage(language);
+    setTelegramInfo((prev) => ({ ...prev, language }));
   };
 
   // Holders shown on the dashboard: sample data offline, the open request's real matches live.
@@ -755,18 +886,26 @@ export function AppProvider({ children }) {
         user,
         authMode,
         authBooting,
+        liveDown,
         login,
         signup,
+        refreshApproval,
         loginAsDemo,
         switchRole,
+        enterDemoCompany,
         logout,
         stock,
         setStock,
         saveScannedStock,
+        addStockItem,
+        deleteStockItem,
         loans,
         returnLoan,
         settleLoan,
         disputeLoan,
+        proposeSettlement,
+        acceptSettlement,
+        setTelegramLanguage,
         incomingAlerts,
         respondToIncomingAlert,
         activeRequest,

@@ -1579,7 +1579,7 @@
   max-width: 1280px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1.2fr 1.2fr;
+  grid-template-columns: 1.6fr 1fr 1.4fr;
   gap: 32px;
 }
 .sx-footer h4 {
@@ -1630,57 +1630,6 @@
 .sx-footer__links {
   display: flex;
   gap: 18px;
-}
-
-/* map section lives inside the themed page */
-.sx-map-wrap {
-  position: relative;
-  z-index: 1;
-}
-.sx .lnm {
-  background: transparent;
-}
-
-/* ---------------------------------------------------------------- light-mode map chrome */
-[data-site-theme="light"] .lnm {
-  --lnm-bg: #f6f3ec;
-  --lnm-surface: rgba(255, 255, 255, 0.92);
-  --lnm-elev: #ffffff;
-  --lnm-text: #0b1530;
-  --lnm-text2: #334155;
-  --lnm-muted: #5b6577;
-  --lnm-border: rgba(15, 30, 70, 0.12);
-  --lnm-border2: rgba(15, 30, 70, 0.24);
-  --lnm-accent: #b45309;
-  --lnm-cyan: #0369a1;
-  --sl-text: #0b1530;
-  --sl-text-2: #334155;
-  --sl-muted: #5b6577;
-  --sl-bg: #f6f3ec;
-  --sl-accent: #b45309;
-  --sl-cyan: #0369a1;
-}
-[data-site-theme="light"] .lnm-notice {
-  color: #92400e;
-}
-[data-site-theme="light"] .lnm-demo {
-  color: #b45309;
-}
-[data-site-theme="light"] .lnm-list button,
-[data-site-theme="light"] .lnm-sources li {
-  background: rgba(255, 255, 255, 0.75);
-}
-[data-site-theme="light"] .lnm-hover,
-[data-site-theme="light"] .lnm .mk__label,
-[data-site-theme="light"] .lnm .ck {
-  background: rgba(255, 255, 255, 0.94);
-  color: #0b1530;
-}
-[data-site-theme="light"] .lnm .maplibregl-ctrl-attrib {
-  background: rgba(255, 255, 255, 0.85) !important;
-}
-[data-site-theme="light"] .lnm .mk__core {
-  border-color: #ffffff;
 }
 
 /* ---------------------------------------------------------------- responsive */
@@ -2284,7 +2233,7 @@
 }
 @media (max-width: 960px) {
   .sx-auth__main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sx-auth__show {
     order: 2;
@@ -2738,4 +2687,14 @@
   .sx [data-anim="in"][data-kind="right"] {
     animation-name: sxm-up;
   }
+}
+
+/* Phones: with four steps only the current label fits, the others show their number or tick */
+@media (max-width: 560px) {
+  .sx-stepper li:not(.is-on) .sx-stepper__label {
+    display: none;
+  }
+}
+.sx-stepper__label {
+  font: inherit;
 }

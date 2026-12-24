@@ -5,6 +5,10 @@ import {
   Check,
   FileSpreadsheet,
   Mic,
+  Download,
+  PackageOpen,
+  Plus,
+  Trash2,
   ScanLine,
   Search,
   Share2,
@@ -14,11 +18,55 @@ import {
 import { useApp } from "../context/useApp";
 import { SAMPLE_SCAN_ROWS } from "../data/mockData";
 import { api, compressImageToJpegBase64 } from "../lib/api";
+import { useSpeech } from "../hooks/useSpeech";
+import { relativeTime } from "../lib/format";
+import { stockToCsv } from "../lib/csv";
 
 export function StockPage() {
-  const { stock, setStock, saveScannedStock, syncClusterData, authMode, lang, t } = useApp();
+  const { stock, setStock, saveScannedStock, addStockItem, deleteStockItem, syncClusterData, authMode, lang, t } = useApp();
+  const f = t.flow;
+  const [newPart, setNewPart] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [listError, setListError] = useState("");
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    const text = newPart.trim();
+    if (!text || adding) return;
+    setAdding(true);
+    setListError("");
+    try {
+      await addStockItem(text);
+      setNewPart("");
+      setQuery("");
+      setShareFilter("all");
+    } catch (err) {
+      setListError(err?.message || f.genericError);
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleDelete = async (item) => {
+    if (!window.confirm(f.confirmDeleteItem.replace("{name}", item.cleanedName))) return;
+    setListError("");
+    try {
+      await deleteStockItem(item.id);
+    } catch (err) {
+      setListError(err?.message || f.genericError);
+    }
+  };
   const [query, setQuery] = useState("");
-  const [listening, setListening] = useState(false);
+  const [shareFilter, setShareFilter] = useState("all"); // 'all' | 'shared' | 'private'
+
+  const handleExport = () => {
+    const url = URL.createObjectURL(new Blob([stockToCsv(stock)], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "my-stock.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Scan Register Modal state
   const [scanOpen, setScanOpen] = useState(false);
@@ -30,9 +78,10 @@ export function StockPage() {
 
   const filteredStock = stock.filter(
     (item) =>
-      item.cleanedName.toLowerCase().includes(query.toLowerCase()) ||
-      item.rawText.toLowerCase().includes(query.toLowerCase()) ||
-      (item.partKey?.code || "").toLowerCase().includes(query.toLowerCase())
+      (shareFilter === "all" || item.shared === (shareFilter === "shared")) &&
+      (item.cleanedName.toLowerCase().includes(query.toLowerCase()) ||
+        item.rawText.toLowerCase().includes(query.toLowerCase()) ||
+        (item.partKey?.code || "").toLowerCase().includes(query.toLowerCase()))
   );
 
   const allShared = stock.length > 0 && stock.every((s) => s.shared);
@@ -60,31 +109,7 @@ export function StockPage() {
     }
   };
 
-  const [voiceError, setVoiceError] = useState("");
-  const SpeechRecognition =
-    typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
-
-  const triggerVoiceSearch = () => {
-    if (!SpeechRecognition || listening) return;
-    const rec = new SpeechRecognition();
-    rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (e) => {
-      const heard = e.results?.[0]?.[0]?.transcript?.trim();
-      if (heard) setQuery(heard.replace(/[.?!।]+$/, ""));
-    };
-    rec.onerror = () => setVoiceError(t.flow.voiceError);
-    rec.onend = () => setListening(false);
-    setVoiceError("");
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-      setVoiceError(t.flow.voiceError);
-    }
-  };
+  const { supported: canSpeak, listening, failed: voiceFailed, listen } = useSpeech(lang, setQuery);
 
   const startSimulatedScan = () => {
     setScanStep("scanning");
@@ -132,14 +157,14 @@ export function StockPage() {
       const res = await api.scanStock(compressed);
       const rows = (res.rows || []).map(mapApiRowToReview);
       if (rows.length === 0) {
-        setScanError("No part rows detected in image.");
+        setScanError(f.noRowsImage);
         setScanStep("upload");
         return;
       }
       setScanRows(rows);
       setScanStep("review");
     } catch (err) {
-      setScanError(err?.message || "Image scan failed.");
+      setScanError(err?.message || f.scanFailed);
       setScanStep("upload");
     }
   };
@@ -159,14 +184,14 @@ export function StockPage() {
       const res = await api.importStockFile(file);
       const rows = (res.rows || []).map(mapApiRowToReview);
       if (rows.length === 0) {
-        setScanError("Spreadsheet had no valid part rows.");
+        setScanError(f.noRowsSheet);
         setScanStep("upload");
         return;
       }
       setScanRows(rows);
       setScanStep("review");
     } catch (err) {
-      setScanError(err?.message || "Spreadsheet import failed.");
+      setScanError(err?.message || f.importFailed);
       setScanStep("upload");
     }
   };
@@ -216,8 +241,7 @@ export function StockPage() {
       setScanOpen(false);
       setScanStep("upload");
     } catch (err) {
-      setScanError(err?.message || "Failed to save scanned items.");
-      setScanStep("upload");
+      setScanError(err?.message || f.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -251,7 +275,7 @@ export function StockPage() {
           </button>
           <label className="btn-secondary" style={{ cursor: "pointer" }}>
             <FileSpreadsheet size={16} color="#55B9EF" />
-            <span>Import CSV / Excel</span>
+            <span>{f.importFile}</span>
             <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
           </label>
           <button
@@ -294,10 +318,10 @@ export function StockPage() {
             }}
           />
         </div>
-        {SpeechRecognition && (
+        {canSpeak && (
         <button
           type="button"
-          onClick={triggerVoiceSearch}
+          onClick={listen}
           className="btn-secondary"
           style={{
             padding: "0 16px",
@@ -305,15 +329,65 @@ export function StockPage() {
             borderColor: listening ? "var(--brand-accent)" : "rgba(var(--c-tint), 0.12)",
             color: listening ? "var(--brand-accent)" : "var(--c-strong)",
           }}
-          title="Speak part name"
+          title={f.speakPart}
+          aria-label={f.speakPart}
         >
           <Mic size={18} />
         </button>
         )}
       </div>
-      {(listening || voiceError) && (
-        <div role="status" style={{ fontSize: "0.8rem", color: voiceError ? "#e06060" : "var(--text-secondary)" }}>
-          {listening ? t.flow.listening : voiceError}
+      {(listening || voiceFailed) && (
+        <div role="status" style={{ fontSize: "0.8rem", color: voiceFailed ? "#e06060" : "var(--text-secondary)" }}>
+          {listening ? t.flow.listening : t.flow.voiceError}
+        </div>
+      )}
+
+      <form onSubmit={handleAdd} className="stock-add">
+        <input
+          type="text"
+          value={newPart}
+          maxLength={200}
+          onChange={(e) => setNewPart(e.target.value)}
+          placeholder={f.addPartPlaceholder}
+          aria-label={f.addPartLabel}
+        />
+        <button type="submit" className="btn-secondary" disabled={adding || !newPart.trim()}>
+          <Plus size={16} />
+          <span>{f.addPartBtn}</span>
+        </button>
+      </form>
+      {stock.length > 0 && (
+        <div className="stock-tools">
+          <div className="stock-filter" role="group" aria-label={f.filterLabel}>
+            {[
+              ["all", f.filterAll, stock.length],
+              ["shared", f.filterShared, stock.filter((s) => s.shared).length],
+              ["private", f.filterPrivate, stock.filter((s) => !s.shared).length],
+            ].map(([key, label, count]) => (
+              <button key={key} type="button" aria-pressed={shareFilter === key} onClick={() => setShareFilter(key)}>
+                {label} <b>{count}</b>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn-secondary" onClick={handleExport}>
+            <Download size={15} />
+            <span>{f.exportCsv}</span>
+          </button>
+        </div>
+      )}
+      {listError && (
+        <div role="alert" className="stock-error">
+          {listError}
+        </div>
+      )}
+      {filteredStock.length === 0 && (
+        <div className="empty-state">
+          <div className="glass-panel empty-card">
+            <span className="empty-card__icon" aria-hidden="true">
+              <PackageOpen size={28} />
+            </span>
+            <p>{stock.length === 0 ? f.noStock : f.noStockMatch}</p>
+          </div>
         </div>
       )}
 
@@ -355,7 +429,8 @@ export function StockPage() {
                 <button
                   type="button"
                   onClick={() => toggleItemShare(item.id)}
-                  aria-label="Toggle share"
+                  aria-label={`${f.toggleShare}: ${item.cleanedName}`}
+                  aria-pressed={item.shared}
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -386,9 +461,13 @@ export function StockPage() {
               </div>
 
               <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-                {[item.partKey.dimensions, `${t.stock.updated} ${item.lastUpdated}`].filter(Boolean).join(" • ")}
+                {[item.partKey.dimensions, `${t.stock.updated} ${item.updatedAt ? relativeTime(item.updatedAt, lang) : item.lastUpdated}`].filter(Boolean).join(" • ")}
               </div>
             </div>
+            <button type="button" className="stock-delete" onClick={() => handleDelete(item)} aria-label={`${f.deleteItem}: ${item.cleanedName}`}>
+              <Trash2 size={14} />
+              <span>{f.deleteItem}</span>
+            </button>
 
           </div>
         ))}
@@ -430,6 +509,7 @@ export function StockPage() {
               <button
                 type="button"
                 onClick={() => setScanOpen(false)}
+                aria-label={t.stock.cancel}
                 className="btn-secondary"
                 style={{ width: "34px", height: "34px", padding: 0, borderRadius: "9999px" }}
               >
@@ -482,7 +562,7 @@ export function StockPage() {
                     </label>
                     <label className="btn-secondary" style={{ cursor: "pointer" }}>
                       <FileSpreadsheet size={16} />
-                      <span>Choose CSV / Excel</span>
+                      <span>{f.chooseFile}</span>
                       <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleSpreadsheetUpload} />
                     </label>
                     {authMode === "demo" && (
@@ -534,6 +614,11 @@ export function StockPage() {
                 <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                   {t.stock.reviewHint}
                 </div>
+                {scanError && (
+                  <div role="alert" className="stock-error">
+                    {scanError}
+                  </div>
+                )}
 
                 {scanRows.map((row) => (
                   <div
@@ -575,13 +660,14 @@ export function StockPage() {
                             }}
                           />
                         ) : (
-                          <div
+                          <button
+                            type="button"
+                            className="stock-name-edit"
                             onClick={() => setEditingId(row.id)}
-                            style={{ fontWeight: 700, color: "var(--c-strong)", marginTop: "3px", cursor: "pointer" }}
-                            title="Tap to edit manually"
+                            title={f.tapToEdit}
                           >
                             {row.cleanedName}
-                          </div>
+                          </button>
                         )}
                       </div>
 
@@ -598,6 +684,15 @@ export function StockPage() {
                         {row.doubtful ? <AlertCircle size={14} /> : <Check size={14} />}
                         {row.doubtful ? t.stock.needsCheck : t.stock.verified}
                       </span>
+                      <button
+                        type="button"
+                        className="stock-delete"
+                        onClick={() => setScanRows((prev) => prev.filter((r) => r.id !== row.id))}
+                        aria-label={`${f.removeRow}: ${row.cleanedName}`}
+                        title={f.removeRow}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
 
                     {row.doubtful && (row.suggestions || []).length > 0 && (
@@ -630,9 +725,9 @@ export function StockPage() {
                   <button type="button" onClick={() => setScanOpen(false)} className="btn-secondary">
                     {t.stock.cancel}
                   </button>
-                  <button type="button" onClick={saveScannedRows} disabled={saving} className="btn-primary">
+                  <button type="button" onClick={saveScannedRows} disabled={saving || scanRows.length === 0} className="btn-primary">
                     <Check size={16} />
-                    <span>{saving ? "Saving..." : t.stock.saveStock}</span>
+                    <span>{saving ? f.saving : t.stock.saveStock}</span>
                   </button>
                 </div>
               </div>

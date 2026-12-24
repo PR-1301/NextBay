@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS units (
   company_name TEXT NOT NULL,
   name TEXT NOT NULL,
   unit_type TEXT NOT NULL DEFAULT 'factory' CHECK (unit_type IN ('factory', 'dealer', 'repair_shop')),
-  cluster_id TEXT NOT NULL DEFAULT 'midc-nagpur',
+  cluster_id TEXT NOT NULL DEFAULT 'unassigned',
   lat DOUBLE PRECISION,
   lng DOUBLE PRECISION,
   address TEXT,

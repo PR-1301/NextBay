@@ -1,4 +1,5 @@
 import express from "express";
+import { parseAmount } from "../services/input.js";
 import { pool, query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { emitUnitEvent } from "../services/eventBus.js";
@@ -34,6 +35,15 @@ function formatLoanRow(row, currentUnitId) {
     settledAt: row.settled_at,
     disputedAt: row.disputed_at || null,
     disputeReason: row.dispute_reason || null,
+    dispute: row.disputed_at
+      ? {
+          status: row.dispute_resolved_at ? "resolved" : row.resolution_text ? "proposed" : "open",
+          reason: row.dispute_reason,
+          raisedByMe: row.disputed_by === currentUnitId,
+          resolution: row.resolution_text || null,
+          proposedByMe: Boolean(row.resolution_by) && row.resolution_by === currentUnitId,
+        }
+      : null,
   };
 }
 
@@ -216,10 +226,14 @@ router.post("/:id/settle", async (req, res, next) => {
       return res.status(400).json({ error: "Loan is already settled" });
     }
 
-    const amountPaid =
-      req.body?.amountPaid !== undefined
-        ? Math.max(0, Number(req.body.amountPaid) || 0)
-        : Number(loan.agreed_price || 0) + Number(loan.lending_fee || 0);
+    let amountPaid = Number(loan.agreed_price || 0) + Number(loan.lending_fee || 0);
+    if (req.body?.amountPaid !== undefined) {
+      amountPaid = parseAmount(req.body.amountPaid);
+      if (amountPaid === null) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "amountPaid must be a number between 0 and 10,00,00,000" });
+      }
+    }
 
     const onTime = !loan.due_date || new Date(loan.due_date).getTime() >= Date.now();
     const trustDelta = onTime ? 1 : -1;
@@ -283,10 +297,12 @@ router.post("/:id/dispute", async (req, res, next) => {
     }
     const { rows } = await query(
       `UPDATE loans l
-       SET disputed_at = NOW(), dispute_reason = $1
+       SET disputed_at = NOW(), dispute_reason = $1, disputed_by = $3,
+           resolution_text = NULL, resolution_by = NULL, dispute_resolved_at = NULL
        FROM units lu, units bu
        WHERE l.id = $2 AND l.status <> 'settled'
          AND (l.borrower_unit_id = $3 OR l.lender_unit_id = $3)
+         AND (l.disputed_at IS NULL OR l.dispute_resolved_at IS NOT NULL)
          AND lu.id = l.lender_unit_id AND bu.id = l.borrower_unit_id
        RETURNING l.*,
          lu.company_name AS lender_company_name, lu.telegram_chat_id AS lender_chat_id,
@@ -294,7 +310,7 @@ router.post("/:id/dispute", async (req, res, next) => {
       [reason, req.params.id, req.auth.unitId]
     );
     if (rows.length === 0) {
-      return res.status(404).json({ error: "Open loan not found" });
+      return res.status(404).json({ error: "No open loan without a dispute was found" });
     }
     const loan = rows[0];
     const formatted = formatLoanRow(loan, req.auth.unitId);
@@ -313,5 +329,53 @@ router.post("/:id/dispute", async (req, res, next) => {
     return next(err);
   }
 });
+
+/** One step of settling a dispute. The caller supplies the change; both companies are told. */
+async function changeDispute(req, res, next, { set, where, params, notice }) {
+  try {
+    const { rows } = await query(
+      `UPDATE loans l SET ${set}
+       FROM units lu, units bu
+       WHERE l.id = $1 AND (l.borrower_unit_id = $2 OR l.lender_unit_id = $2)
+         AND l.disputed_at IS NOT NULL AND l.dispute_resolved_at IS NULL AND l.status <> 'settled' ${where}
+         AND lu.id = l.lender_unit_id AND bu.id = l.borrower_unit_id
+       RETURNING l.*, lu.company_name AS lender_company_name, lu.telegram_chat_id AS lender_chat_id,
+         bu.company_name AS borrower_company_name, bu.telegram_chat_id AS borrower_chat_id`,
+      [req.params.id, req.auth.unitId, ...params]
+    );
+    const loan = rows[0];
+    if (!loan) return res.status(409).json({ error: "There is no open dispute here that you can change" });
+    [loan.borrower_unit_id, loan.lender_unit_id].forEach((id) => emitUnitEvent(id, "loan:updated", { loanId: loan.id }));
+    const otherChat = loan.lender_unit_id === req.auth.unitId ? loan.borrower_chat_id : loan.lender_chat_id;
+    if (otherChat) {
+      sendTelegramMessage(otherChat, notice(loan)).catch((err) => console.warn("[loans] Telegram dispute notify failed:", err.message));
+    }
+    return res.json({ loan: formatLoanRow(loan, req.auth.unitId) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// POST /api/loans/:id/dispute/propose — either side suggests how to settle it
+router.post("/:id/dispute/propose", (req, res, next) => {
+  const text = String(req.body?.resolution || "").trim().slice(0, 500);
+  if (!text) return res.status(400).json({ error: "Say how you want to settle it" });
+  return changeDispute(req, res, next, {
+    set: "resolution_text = $3, resolution_by = $2",
+    where: "",
+    params: [text],
+    notice: (loan) => `🤝 <b>SETTLEMENT PROPOSED</b>\n<b>${escapeHtml(loan.part_name || "Spare part")}</b>\n${escapeHtml(text)}\nOpen NextBay to accept it or suggest something else.`,
+  });
+});
+
+// POST /api/loans/:id/dispute/accept — only the side that did not propose can accept
+router.post("/:id/dispute/accept", (req, res, next) =>
+  changeDispute(req, res, next, {
+    set: "dispute_resolved_at = NOW()",
+    where: "AND l.resolution_text IS NOT NULL AND l.resolution_by <> $2",
+    params: [],
+    notice: (loan) => `✅ <b>DISPUTE SETTLED</b>\n<b>${escapeHtml(loan.part_name || "Spare part")}</b>: ${escapeHtml(loan.resolution_text)}`,
+  })
+);
 
 export default router;

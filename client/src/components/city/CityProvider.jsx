@@ -48,8 +48,8 @@ export function CityProvider({ children }) {
   const hintTimer = useRef(null);
 
   const units = useMemo(
-    () => buildNetworkUnits({ user, waveState, holders, networkUnits, live: authMode === "live" }),
-    [user, waveState, holders, networkUnits, authMode]
+    () => buildNetworkUnits({ user, waveState, holders, networkUnits, live: authMode === "live", typeNames: t.up.unit }),
+    [user, waveState, holders, networkUnits, authMode, t]
   );
 
   const setSelection = useCallback((sel, { fly = true } = {}) => {

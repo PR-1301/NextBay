@@ -1,27 +1,31 @@
 import { useState } from "react";
 import { Check, Clock, MapPin, Radio, X, Inbox } from "lucide-react";
+import { Reasons, TierTag } from "../components/MatchParts";
 import { useApp } from "../context/useApp";
+import { fmt } from "../lib/format";
 
 export function DealerRequestsPage() {
   const { user, incomingAlerts, respondToIncomingAlert, t } = useApp();
   const f = t.flow;
+  const u = t.up;
   const [replying, setReplying] = useState(null); // { id, kind: 'yes' | 'partial' }
   const [mode, setMode] = useState(user?.role === "dealer" ? "sell" : "lend");
   const [price, setPrice] = useState("");
+  const [priceLater, setPriceLater] = useState(false);
   const [returnDays, setReturnDays] = useState(7);
   const [partialQty, setPartialQty] = useState(1);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const handleConfirmReply = async (id, replyType) => {
-    if (replyType !== "no" && mode === "sell" && !(Number(price) > 0)) {
+    if (replyType !== "no" && mode === "sell" && !priceLater && !(Number(price) > 0)) {
       setError(f.priceRequired);
       return;
     }
     let offeredTerms = null;
     if (replyType === "yes" || replyType === "partial") {
       offeredTerms =
-        mode === "sell" ? { type: "sell", price } : { type: "lend", returnDays, fallbackPrice: price };
+        mode === "sell" ? (priceLater ? { type: "sell", priceLater: true } : { type: "sell", price }) : { type: "lend", returnDays, fallbackPrice: price };
       if (replyType === "partial") offeredTerms.quantity = partialQty;
     }
     setError("");
@@ -54,7 +58,7 @@ export function DealerRequestsPage() {
           {t.dealer.title}
         </h1>
         <p style={{ margin: "4px 0 0", fontSize: "0.88rem", color: "var(--text-secondary)" }}>
-          {t.dealer.subtitle}
+          {u.dealer.subtitle}
         </p>
       </div>
 
@@ -96,7 +100,7 @@ export function DealerRequestsPage() {
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.78rem", color: "#F6A75A", fontWeight: 700 }}>
                     <Radio size={14} />
-                    <span>Wave {alert.wave} • {alert.urgency}</span>
+                    <span>{fmt(u.dealer.wave, { n: alert.wave })} · {alert.urgency}</span>
                   </div>
                   <h2 className="font-display" style={{ fontSize: "1.2rem", color: "var(--c-strong)", marginTop: "4px" }}>
                     {alert.requesterUnit}
@@ -137,6 +141,17 @@ export function DealerRequestsPage() {
                   </div>
                 </div>
               </div>
+
+              {alert.unlisted && ["pending", "no"].includes(alert.status) && <p className="ask-note">{u.dealer.ask}</p>}
+              {alert.yourPart && (
+                <div className="your-part">
+                  <span>
+                    {u.dealer.yourPart}: <b className="font-mono">{alert.yourPart}</b>
+                  </span>
+                  {alert.yourTier && <TierTag tier={alert.yourTier} />}
+                  <Reasons forSupplier reasons={alert.reasons.filter((r) => r.effect)} />
+                </div>
+              )}
 
               {alert.status === "pending" && !isReplying && (
                 <p style={{ margin: "14px 0 0", fontSize: "0.8rem", color: "var(--text-secondary)" }}>{f.checkShelf}</p>
@@ -199,12 +214,11 @@ export function DealerRequestsPage() {
                           cursor: "pointer",
                           fontWeight: 700,
                           fontSize: "0.82rem",
-                          textTransform: "capitalize",
                           background: mode === m ? "var(--brand-accent)" : "rgba(var(--c-tint), 0.08)",
                           color: mode === m ? "#0B1428" : "var(--c-strong)",
                         }}
                       >
-                        {m}
+                        {m === "sell" ? f.sellMode : f.lendMode}
                       </button>
                     ))}
                   </div>
@@ -240,7 +254,12 @@ export function DealerRequestsPage() {
                           border: "1px solid rgba(var(--c-tint), 0.16)",
                           color: "var(--c-strong)",
                         }}
+                        disabled={priceLater}
                       />
+                      <label className="check-line">
+                        <input type="checkbox" checked={priceLater} onChange={(e) => setPriceLater(e.target.checked)} />
+                        {u.dealer.priceLater}
+                      </label>
                     </div>
                   ) : (
                     <div>
@@ -282,6 +301,13 @@ export function DealerRequestsPage() {
                     </button>
                   </div>
                 </div>
+              )}
+
+              {alert.canChange && !isReplying && (
+                <button type="button" className="btn-secondary change-mind" onClick={() => setReplying({ id: alert.id, kind: "yes" })}>
+                  <Check size={16} />
+                  <span>{u.dealer.changeMind}</span>
+                </button>
               )}
 
               {alert.status !== "pending" && (

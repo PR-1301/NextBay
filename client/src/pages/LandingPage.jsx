@@ -7,15 +7,10 @@ import {
   Camera,
   Check,
   ChevronDown,
-  Clock,
-  Gauge,
-  Mail,
   MapPin,
   Menu,
-  Phone,
   Radio,
   ShieldCheck,
-  TrendingUp,
   Wrench,
   X,
 } from "lucide-react";
@@ -23,14 +18,14 @@ import { useApp } from "../context/useApp";
 import { useCountUp } from "../hooks/useCountUp";
 import { useScrollReveal } from "../hooks/useScrollReveal";
 import { useLandingMotion } from "../hooks/useLandingMotion";
-import { NagpurNetworkMap } from "../landing/NagpurNetworkMap";
+import { fmt } from "../lib/format";
 import { Bearing3D } from "../site/Bearing3D";
 import { Brand, LangToggle, ThemeToggle } from "../site/SiteChrome";
 import { shutterNavigate } from "../site/transitions";
 import { useSiteTheme } from "../site/useSiteTheme";
 import "../site/site.css";
 
-const SECTIONS = ["network", "workflow", "matching", "impact", "faq"];
+const SECTIONS = ["workflow", "matching", "impact", "faq"];
 
 function Reveal({ children, delay = 0, className = "", as: Tag = "div" }) {
   const [ref, visible] = useScrollReveal(0.15);
@@ -124,6 +119,9 @@ function Ring({ value, max, color, label }) {
   );
 }
 
+/** From server/benchmark/run.js (162 pairs written by the team). Rerun it before changing these. */
+const BENCHMARK = { fitsFound: 62, fits: 64, wrongOffered: 0, wrongs: 77, falseExact: 0, exacts: 40 };
+
 export function LandingPage() {
   const { t } = useApp();
   const s = t.site;
@@ -131,7 +129,7 @@ export function LandingPage() {
   const [theme, toggleTheme] = useSiteTheme();
   useLandingMotion();
 
-  const [activeSection, setActiveSection] = useState("network");
+  const [activeSection, setActiveSection] = useState("workflow");
   const [menuOpen, setMenuOpen] = useState(false);
   const [exchangeMode, setExchangeMode] = useState("lend");
   const [openFaq, setOpenFaq] = useState(0);
@@ -146,9 +144,7 @@ export function LandingPage() {
   const flowP = useScrollFraction(flowRef, 0.85);
 
   const [impactRef, impactVisible] = useScrollReveal(0.25);
-  const solved = useCountUp(47, impactVisible, 1200);
-  const downtime = useCountUp(18, impactVisible, 1100);
-  const fill = useCountUp(89, impactVisible, 1300);
+  const fitsFound = useCountUp(BENCHMARK.fitsFound, impactVisible, 1200);
 
   const go = (to) => shutterNavigate(navigate, to);
 
@@ -191,7 +187,7 @@ export function LandingPage() {
   const simTime = `00:${String(Math.floor(simTicks / 60)).padStart(2, "0")}:${String(simTicks % 60).padStart(2, "0")}`;
   const workflowIcons = [Camera, AlertTriangle, Radio, ShieldCheck];
   const tierColors = ["var(--s-green)", "var(--s-cyan)", "var(--s-accent)"];
-  const marquee = ["6205-2RS BEARINGS", "B-56 CLASSICAL V-BELTS", "LC1D18 CONTACTORS", "25×40×7 OIL SEALS", "WAVE-RANKED ALERTS", "MIDC HINGNA · BUTIBORI · KALMESHWAR"];
+  const marquee = ["6205-2RS BEARINGS", "B-56 CLASSICAL V-BELTS", "LC1D18 CONTACTORS", "25×40×7 OIL SEALS", "WAVE-RANKED ALERTS", "ACROSS INDIA"];
 
   return (
     <div className="sx" data-site-theme={theme}>
@@ -257,8 +253,8 @@ export function LandingPage() {
               <button type="button" className="sx-btn sx-btn--primary sx-btn--lg" onClick={() => go("/signup")}>
                 {t.hero.ctaPrimary} <ArrowRight size={18} />
               </button>
-              <button type="button" className="sx-btn sx-btn--ghost sx-btn--lg" onClick={() => go("/login")}>
-                {t.hero.ctaLogin}
+              <button type="button" className="sx-btn sx-btn--ghost sx-btn--lg" onClick={() => go("/demo")}>
+                {t.up.demo.cta}
               </button>
             </div>
             <dl className="sx-spec">
@@ -311,11 +307,6 @@ export function LandingPage() {
               </span>
             ))}
           </div>
-        </div>
-
-        {/* ------------------------------------------------ network map */}
-        <div className="sx-map-wrap">
-          <NagpurNetworkMap siteTheme={theme} onToggleTheme={toggleTheme} />
         </div>
 
         {/* ------------------------------------------------ workflow */}
@@ -462,39 +453,23 @@ export function LandingPage() {
         <section id="impact" className="sx-section" ref={impactRef}>
           <SectionHead eyebrow={t.impactSection.eyebrow} title={t.impactSection.heading} sub={t.impactSection.subheading} align="center" />
           <div className="sx-gauges">
-            <Reveal className="sx-gauge" delay={0}>
-              <div className="sx-gauge__dial">
-                <Ring value={impactVisible ? 47 : 0} max={60} color="var(--s-green)" label={t.impactSection.stat1} />
-                <span className="sx-gauge__value">
-                  <TrendingUp size={18} />
-                  {solved}
-                </span>
-              </div>
-              <b>{t.impactSection.stat1}</b>
-            </Reveal>
-            <Reveal className="sx-gauge" delay={120}>
-              <div className="sx-gauge__dial">
-                <Ring value={impactVisible ? 18 : 0} max={60} color="var(--s-cyan)" label={t.impactSection.stat2} />
-                <span className="sx-gauge__value">
-                  <Clock size={18} />
-                  {downtime}
-                  <small>min</small>
-                </span>
-              </div>
-              <b>{t.impactSection.stat2}</b>
-              <small>{s.gaugeOf}</small>
-            </Reveal>
-            <Reveal className="sx-gauge" delay={240}>
-              <div className="sx-gauge__dial">
-                <Ring value={impactVisible ? 89 : 0} max={100} color="var(--s-accent)" label={t.impactSection.stat3} />
-                <span className="sx-gauge__value">
-                  <Gauge size={18} />
-                  {fill}
-                  <small>%</small>
-                </span>
-              </div>
-              <b>{t.impactSection.stat3}</b>
-            </Reveal>
+            {[
+              { value: fitsFound, max: BENCHMARK.fits, color: "var(--s-green)", label: t.impactSection.stat1, note: t.impactSection.stat1Note },
+              { value: BENCHMARK.wrongOffered, max: BENCHMARK.wrongs, color: "var(--s-accent)", label: t.impactSection.stat2, note: t.impactSection.stat2Note },
+              { value: BENCHMARK.falseExact, max: BENCHMARK.exacts, color: "var(--s-accent)", label: t.impactSection.stat3, note: t.impactSection.stat3Note },
+            ].map((g, i) => (
+              <Reveal key={g.label} className="sx-gauge" delay={i * 120}>
+                <div className="sx-gauge__dial">
+                  <Ring value={g.value} max={g.max} color={g.color} label={`${g.label}: ${g.value} / ${g.max}`} />
+                  <span className="sx-gauge__value">
+                    {g.value}
+                    <small>{fmt(t.impactSection.of, { n: g.max })}</small>
+                  </span>
+                </div>
+                <b>{g.label}</b>
+                <small>{g.note}</small>
+              </Reveal>
+            ))}
           </div>
           <p className="sx-footnote">{s.impactNote}</p>
         </section>
@@ -557,34 +532,17 @@ export function LandingPage() {
               </button>
             ))}
           </div>
-          <div>
-            <h4>{t.footer.desk}</h4>
-            <p>
-              <Phone size={14} /> {t.footer.hours}
-            </p>
-            <p>
-              <MapPin size={14} /> {t.footer.location}
-            </p>
-            <p>
-              <Mail size={14} /> desk@nextbay.in
-            </p>
-          </div>
           <div className="sx-footer__ready">
             <h4>{t.footer.readyTitle}</h4>
             <p>{t.footer.readyDesc}</p>
-            <button type="button" className="sx-btn sx-btn--primary" onClick={() => go("/login")}>
-              {t.nav.login} <ArrowRight size={16} />
+            <button type="button" className="sx-btn sx-btn--primary" onClick={() => go("/demo")}>
+              {t.up.demo.cta} <ArrowRight size={16} />
             </button>
           </div>
         </div>
         <div className="sx-footer__bar">
           <span>
             © {new Date().getFullYear()} {t.footer.copyright}
-          </span>
-          <span className="sx-footer__links">
-            {t.footer.links.map((l) => (
-              <span key={l}>{l}</span>
-            ))}
           </span>
         </div>
       </footer>

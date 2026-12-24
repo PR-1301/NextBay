@@ -1,0 +1,149 @@
+# NextBay
+
+> NextBay is an emergency spare-parts exchange for industrial areas in India. When a machine stops because a part is missing, a factory finds a part that fits in a nearby factory or dealer shop, borrows or buys it, and collects it with a 4-digit code.
+
+This file is for AI agents and crawlers. The website is a JavaScript app, so a plain HTTP fetch of any page returns an almost empty document. The facts are here instead.
+
+- Status: working prototype. No factory or dealer has used it in a real breakdown yet.
+- Users: factory maintenance teams, spare-parts dealers, repair shops.
+- Languages: English and Hindi in the app. Telegram alerts in English, Hindi and Marathi.
+- Cost: no paid plan exists. The demo is free and needs no account.
+
+## Links
+
+- [Website](https://next-bay-og.vercel.app/)
+- [Demo, both sides on one screen](https://next-bay-og.vercel.app/demo): needs JavaScript
+- [Source code](https://github.com/aakashraj7/NextBay)
+- [README](https://github.com/aakashraj7/NextBay/blob/main/README.md): setup, architecture, full endpoint list
+- [Features](https://github.com/aakashraj7/NextBay/blob/main/docs/FEATURES.md)
+- [How to use it](https://github.com/aakashraj7/NextBay/blob/main/docs/HOW_TO_USE.md): steps for judges, factories and suppliers
+- [Rollout plan](https://github.com/aakashraj7/NextBay/blob/main/docs/ROLLOUT.md)
+
+## How it works
+
+1. A factory enters a part by text, voice or photo.
+2. NextBay reads the maker, size and other facts that decide the fit. If a missing fact changes the result, it asks one question.
+3. Each nearby listed part gets one of four levels, with written reasons. Parts that cannot fit are refused and shown with the reason.
+4. Suppliers are asked in rounds. A round ends after 5 minutes without a yes, or when everyone asked has said no. The search widens from 50 to 100 to 200 km, and then asks nearby dealers who do not list the part.
+5. The factory accepts an offer and gets a 4-digit pickup code. The supplier enters it at handover. Three wrong tries lock it.
+6. The part is tracked as a loan or sale until it is returned or paid for.
+
+## Match levels
+
+- Exact: same part and rating.
+- Equivalent: same size, other maker.
+- Substitute: differs in something that is stated. The person fitting the part decides.
+- Check first: a needed fact is missing on one side.
+- Refused: a fact rules it out, for example a 24 V DC coil when 230 V AC is needed.
+
+Fixed rules in the source code decide the level, not a language model. A language model is used only to read photos and messy part names.
+
+Part families with their own rules: bearings, V-belts, oil seals, chains, contactors, relays, circuit breakers, sensors and valves. Other parts are compared more simply and usually end as "Check first".
+
+## Test results
+
+162 pairs of part names, written by the NextBay team. These are not field data. Repeat with `yarn --cwd server benchmark`.
+
+| Measure | Plain text search | Earlier version | Current version |
+| :-- | :-- | :-- | :-- |
+| Wrongly called Exact or Equivalent | 4 of 11 | 27 of 43 | 0 of 40 |
+| Wrong part offered as usable | 0 of 77 | 17 of 77 | 0 of 77 |
+| Fitting part found | 10 of 64 | 33 of 64 | 62 of 64 |
+
+Supplier order, in a simulation with made-up suppliers: median 34 minutes, against 33 for asking the nearest first. It is not a proven speed-up.
+
+## Limits
+
+- Stock quantities are not tracked. A supplier checks the shelf before saying yes.
+- Savings appear only if the factory gave its usual waiting time and hourly downtime cost.
+- NextBay does not take payments or decide disputes.
+- The spare-risk page counts shared stock. It does not predict failures.
+- Hindi and Marathi alerts have not been checked by a native speaker.
+- Planned, not built: WhatsApp alerts, phone calls, GST registry checks.
+
+## Try it through the API
+
+The demo needs no key and no browser. `POST /api/demo/start` creates six sample companies and returns one token for each: `factory`, `dealer`, `factory2`, `repair`, `electric`, `far`. They are kept apart from real companies, never send Telegram messages, and are deleted after 24 hours.
+
+- Base URL: `https://next-bay-og.vercel.app`
+- Send `Content-Type: application/json` and `Authorization: Bearer <token>`.
+- One address can start up to 30 demos an hour. Reuse the tokens instead of starting again.
+- The server sleeps when idle, so the first call can take up to a minute.
+
+This runs one breakdown from start to finish (Node 18 or newer, saved as `demo.mjs`):
+
+```js
+const base = "https://next-bay-og.vercel.app";
+const api = async (token, method, path, body) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status} ${path}: ${data.error}`);
+  return data;
+};
+
+const demo = await api(null, "POST", "/api/demo/start", {});
+const token = Object.fromEntries(demo.companies.map((c) => [c.key, c.token]));
+
+// The factory needs a part. usualWaitMin is optional.
+const found = await api(token.factory, "POST", "/api/requests", {
+  rawQuery: "NTN 6205LLU", quantity: 1, machine: "Conveyor Drive 1", usualWaitMin: 1440,
+});
+for (const h of found.holders) console.log(h.companyName, "|", h.partListed, "|", h.tierLabel);
+
+// Ask the suppliers.
+const id = found.request.id;
+await api(token.factory, "POST", `/api/requests/${id}/waves`, { holderIds: found.holders.map((h) => h.unitId) });
+
+// The dealer says yes.
+const { alerts } = await api(token.dealer, "GET", "/api/alerts/incoming");
+const alert = alerts.find((a) => a.request_id === id);
+await api(token.dealer, "POST", `/api/alerts/${alert.id}/respond`, {
+  status: "yes", offeredTerms: { type: "sell", price: 450 },
+});
+
+// The factory accepts, the dealer enters the pickup code, and the line runs again.
+const won = await api(token.factory, "POST", `/api/requests/${id}/accept`, { alertId: alert.id });
+await api(token.dealer, "POST", `/api/handovers/${won.handover.id}/verify`, { code: won.pickupCode });
+const end = await api(token.factory, "POST", `/api/handovers/${won.handover.id}/complete`, { solvedByPart: true });
+console.log("Minutes down:", end.downtimeMin, "| Rupees saved:", end.costSaved);
+```
+
+Expected first lines:
+
+```text
+Dealer A | SKF 6205 Bearing (2RS) | Equivalent
+Factory A | FAG 6205 Bearing (ZZ) | Substitute
+Repair shop A | 6205 Bearing | Check first
+```
+
+Two more requests worth trying as `factory`:
+
+- `LC1D25 contactor 230V AC`: `nearMisses` holds a contactor refused for its 24 V DC coil.
+- `6205 bearing`: `question` asks for the sealing. Send the answer as `partKey: { "attrs": { "seal": "sealed both sides" } }`.
+
+Useful fields in the `POST /api/requests` response: `understood` (how the part was read), `holders[].reasons` (what matches or differs), `holders[].rank.expectedMin`, `nearMisses`, `question`, `farther` (matches outside the first search area).
+
+Please use only the demo companies for automated tests. Real accounts belong to companies and are approved by a person.
+
+## Pages
+
+| Path | Content | Account needed |
+| :-- | :-- | :-- |
+| `/` | Introduction, test results, common questions | No |
+| `/demo` | Demo with both sides on one screen | No |
+| `/login`, `/signup` | Sign in, or register a company | No |
+| `/app/line-down` | Request a part | Yes, or demo |
+| `/app/requests` | Requests from other companies | Yes, or demo |
+| `/app/stock` | Own parts list | Yes, or demo |
+| `/app/handover` | Pickup code and handover | Yes, or demo |
+| `/app/loans` | Loans, payments and disputes | Yes, or demo |
+| `/app/risk` | Critical parts with few or no suppliers | Yes, or demo |
+| `/app/overview`, `/app/monitor` | Area map and open requests | Yes, or demo |
+
+## Technology
+
+React 19, Vite and Three.js on Vercel. Node.js with Express 5 on Render. Neon Postgres. Groq for reading photos and part names. Telegram Bot API for alerts.
